@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
-using Simulation.Core;
+using Simulation;
 
 namespace Tests.Editor
 {

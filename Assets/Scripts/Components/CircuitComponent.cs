@@ -1,7 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using Simulation.Core;
+using Simulation;
 
 public abstract class CircuitComponent : MonoBehaviour, IComponentStamp
 {

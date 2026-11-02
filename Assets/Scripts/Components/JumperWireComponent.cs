@@ -1,5 +1,6 @@
-
 using System.Collections.Generic;
+using UnityEngine;
+using Simulation;
 
 public class JumperWireComponent : CircuitComponent
 {
@@ -24,36 +25,31 @@ public class JumperWireComponent : CircuitComponent
         float current = GetVoltageDrop(0, 1) / wireResistance;
     }
 
+    public override void Stamp(double[,] G, double[] I, int groundNodeIndex)
+    {
+        if (legs.Length < 2) return;
+        Node nodeA = legs[0].node;
+        Node nodeB = legs[1].node;
+        if (nodeA == null || nodeB == null) return;
+
+        double g = 1.0 / wireResistance;
+        int matrixA = (nodeA.nodeId == groundNodeIndex) ? -1 : (nodeA.nodeId < groundNodeIndex ? nodeA.nodeId : nodeA.nodeId - 1);
+        int matrixB = (nodeB.nodeId == groundNodeIndex) ? -1 : (nodeB.nodeId < groundNodeIndex ? nodeB.nodeId : nodeB.nodeId - 1);
+
+        if (matrixA != -1 && matrixB != -1)
+        {
+            G[matrixA, matrixA] += g;
+            G[matrixB, matrixB] += g;
+            G[matrixA, matrixB] -= g;
+            G[matrixB, matrixA] -= g;
+        }
+        else if (matrixA == -1 && matrixB != -1) G[matrixB, matrixB] += g;
+        else if (matrixA != -1 && matrixB == -1) G[matrixA, matrixA] += g;
+    }
+
     public override void Stamp(float[,] G, float[] I, List<Node> unknownNodes, float deltaTime)
     {
-        //Node nodeA = legs[0].node;
-        //Node nodeB = legs[1].node; 
-        //float g = 1f / wireResistance;
-
-        //int indexA = unknownNodes.IndexOf(nodeA); //we get -1 if node is not found in the list i.e, node is known
-        //int indexB = unknownNodes.IndexOf(nodeB);
-
-
-        ////situation 1: when both nodes are unknown
-        //if (indexA >= 0 && indexB >= 0)
-        //{
-        //    G[indexA, indexA] += g;
-        //    G[indexB, indexB] += g;
-        //    G[indexA, indexB] -= g;
-        //    G[indexB, indexA] -= g;
-        //}
-        ////situation 2: when A is known and B unknown
-        //else if (indexA < 0 && indexB >= 0)
-        //{
-        //    G[indexB, indexB] += g;
-        //    I[indexB] += g * nodeA.voltage;
-        //}
-        ////situation 3: when B is known and A unknown
-        //else if (indexA >= 0 && indexB < 0)
-        //{
-        //    G[indexA, indexA] += g;
-        //    I[indexA] += g * nodeB.voltage;
-        //}
+        // Legacy stamp - no longer used by CircuitEngine
     }
 
     public override void ResetState()
@@ -67,7 +63,7 @@ public class JumperWireComponent : CircuitComponent
 
     public override void SetValue(float value)
     {
-        
+
     }
 
     public void OnPlugSnapped()
@@ -84,6 +80,5 @@ public class JumperWireComponent : CircuitComponent
         if (solver != null) solver.UnRegisterComponent(this);
         AudioManager.instance?.PlayDetachSound();
     }
-
 
 }

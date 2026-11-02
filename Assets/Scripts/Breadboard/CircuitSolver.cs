@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
-using Simulation.Core;
+using Simulation;
 
 public class CircuitSolver : MonoBehaviour
 {
@@ -234,7 +234,8 @@ public class CircuitSolver : MonoBehaviour
         }
 
         // Solve using the pure math engine
-        var result = engine.Solve(nodeMap.Count, stampers, 0); // Assuming node 0 as ground for now
+        Netlist netlist = BuildNetlist();
+        var result = engine.Solve(netlist);
 
         if (result.Success)
         {

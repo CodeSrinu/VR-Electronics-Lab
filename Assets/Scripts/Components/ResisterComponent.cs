@@ -47,8 +47,8 @@ public class ResisterComponent : CircuitComponent
         double g = 1.0 / resistance;
 
         // Handle ground node exclusion in MNA matrix
-        int matrixA = (idxA == groundNodeIndex) ? -1 : (idxA < groundNodeIndex ? idxA : idxA - 1);
-        int matrixB = (idxB == groundNodeIndex) ? -1 : (idxB < groundNodeIndex ? idxB : idxB - 1);
+        int matrixA = (nodeA.nodeId == groundNodeIndex) ? -1 : (nodeA.nodeId < groundNodeIndex ? nodeA.nodeId : nodeA.nodeId - 1);
+        int matrixB = (nodeB.nodeId == groundNodeIndex) ? -1 : (nodeB.nodeId < groundNodeIndex ? nodeB.nodeId : nodeB.nodeId - 1);
 
         if (matrixA != -1 && matrixB != -1)
         {

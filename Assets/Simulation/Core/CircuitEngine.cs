@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace Simulation.Core
+namespace Simulation
 {
     /// <summary>
     /// Pure data representation of a circuit. No Unity dependencies.

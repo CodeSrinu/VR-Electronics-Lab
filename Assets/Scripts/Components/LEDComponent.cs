@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
-using Simulation.Core;
+using Simulation;
 
 public class LEDComponent : CircuitComponent
 {
@@ -117,8 +117,8 @@ public class LEDComponent : CircuitComponent
         Node nodeB = legs[1].node;
         if (nodeA == null || nodeB == null) return;
 
-        int idxA = nodeA.id;
-        int idxB = nodeB.id;
+        int idxA = nodeA.nodeId;
+        int idxB = nodeB.nodeId;
 
         double g = 1.0 / ledResistance;
 
