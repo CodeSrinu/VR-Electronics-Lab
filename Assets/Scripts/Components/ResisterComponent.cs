@@ -32,6 +32,44 @@ public class ResisterComponent : CircuitComponent
 
     }
 
+    public override void Stamp(double[,] G, double[] I, int groundNodeIndex)
+    {
+        if (legs.Length < 2) return;
+
+        Node nodeA = legs[0].node;
+        Node nodeB = legs[1].node;
+
+        if (nodeA == null || nodeB == null) return;
+
+        int idxA = nodeA.id;
+        int idxB = nodeB.id;
+
+        double g = 1.0 / resistance;
+
+        // Handle ground node exclusion in MNA matrix
+        int matrixA = (idxA == groundNodeIndex) ? -1 : (idxA < groundNodeIndex ? idxA : idxA - 1);
+        int matrixB = (idxB == groundNodeIndex) ? -1 : (idxB < groundNodeIndex ? idxB : idxB - 1);
+
+        if (matrixA != -1 && matrixB != -1)
+        {
+            G[matrixA, matrixA] += g;
+            G[matrixB, matrixB] += g;
+            G[matrixA, matrixB] -= g;
+            G[matrixB, matrixA] -= g;
+        }
+        else if (matrixA == -1 && matrixB != -1)
+        {
+            G[matrixB, matrixB] += g;
+            // Current flows from ground to B is handled by G[B,B] and I[B] is 0
+            // because ground voltage is 0V. I[B] += g * 0.
+        }
+        else if (matrixA != -1 && matrixB == -1)
+        {
+            G[matrixA, matrixA] += g;
+            // I[A] += g * 0.
+        }
+    }
+
     public override void Stamp(float[,] G, float[] I, List<Node> unknownNodes, float deltaTime)
     {
         Node nodeA = legs[0].node;
@@ -41,6 +79,7 @@ public class ResisterComponent : CircuitComponent
 
         int indexA = unknownNodes.IndexOf(nodeA); //we get -1 if node is not found in the list i.e, node is known
         int indexB = unknownNodes.IndexOf(nodeB);
+
 
 
         //situation 1: when both nodes are unknown

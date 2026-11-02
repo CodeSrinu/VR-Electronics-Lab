@@ -1,0 +1,1394 @@
+tasks:
+- message: Example task 1
+project_structure:
+- Audio\AudioManager.cs
+- Audio\LEDAudioController.cs
+- Breadboard\BreadboardManager.cs
+- Breadboard\CircuitSolver.cs
+- Breadboard\GridRegion.cs
+- Breadboard\Node.cs
+- Components\BatteryComponent.cs
+- Components\CapacitorComponent.cs
+- Components\CircuitComponent.cs
+- Components\ComponentLeg.cs
+- Components\JumperWireComponent.cs
+- Components\LEDComponent.cs
+- Components\ResisterComponent.cs
+- Haptics\HapticController.cs
+- Shop System\ComponentEntrySO.cs
+- Shop System\ShopInputHandler.cs
+- Shop System\ShopSpawner.cs
+- Shop System\ShopUI.cs
+- Shop System\TriggerRemoveComp.cs
+- Snapping\PlugSnappable.cs
+- Snapping\SnappableComponent.cs
+- Snapping\SnapTarget.cs
+- Snapping\SnapTargetManager.cs
+- Snapping\SnapVisualizer.cs
+files:
+- name: Audio\AudioManager.cs
+  content: "using System.Collections;\nusing System.Collections.Generic;\nusing UnityEngine;\n\
+    \npublic class AudioManager : MonoBehaviour\n{\n    private AudioSource audioSource;\n\
+    \n    [Header(\"Sounds\")]\n    [SerializeField] private AudioClip componentAttachSound;\n\
+    \    [SerializeField] private AudioClip componentDetachSound;\n    [SerializeField]\
+    \ private AudioClip componentSpawnSound;\n    [SerializeField] private AudioClip\
+    \ componentDestroyedSound;\n\n\n\n    public static AudioManager instance;\n\n\
+    \    private void Awake()\n    {\n        instance = this;\n    }\n\n    private\
+    \ void Start()\n    {\n        audioSource = GetComponent<AudioSource>();\n  \
+    \  }\n\n    public void PlayAttachSound()\n    {\n        audioSource?.PlayOneShot(componentAttachSound,\
+    \ 0.1f);\n    }\n\n    public void PlayDetachSound()\n    {\n        audioSource?.PlayOneShot(componentDetachSound,\
+    \ 0.1f);\n    }\n\n   \n\n    public void PlayComponentSpawnSound()\n    {\n \
+    \       audioSource?.PlayOneShot(componentSpawnSound, 2f);\n    }\n\n    public\
+    \ void PlayComponentDestroySound()\n    {\n        audioSource?.PlayOneShot(componentDestroyedSound,\
+    \ 1.5f);\n    }\n\n}\n"
+- name: Audio\LEDAudioController.cs
+  content: |
+    using System.Collections;
+    using System.Collections.Generic;
+    using UnityEngine;
+
+    public class LEDAudioController : MonoBehaviour
+    {
+        [SerializeField] private AudioSource audioSource;
+        [SerializeField] private AudioClip ledPopSound;
+        [SerializeField] private AudioClip ledHumSound;
+
+        private void Start()
+        {
+            audioSource = GetComponent<AudioSource>();
+        }
+
+        public void PlayLEDBlownSound()
+        {
+            audioSource?.PlayOneShot(ledPopSound);
+        }
+
+        public void PlayLEDHumSound()
+        {
+            audioSource.clip = ledHumSound;
+            audioSource.loop = true;
+            audioSource.Play();
+        }
+
+        public void StopLEDHumSound()
+        {
+            if (audioSource == null || audioSource.clip != ledHumSound) return;
+
+            if (audioSource.isPlaying) audioSource.Stop();
+        }
+    }
+- name: Breadboard\BreadboardManager.cs
+  content: "using System.Collections.Generic;\nusing UnityEngine;\n\npublic class\
+    \ BreadboardManager : MonoBehaviour\n{\n    [Header(\"Breadboard Reference\")]\n\
+    \    public Transform breadboardRoot;\n\n    [Header(\"Grid Regions\")]\n    public\
+    \ GridRegion topPowerRail;\n    public GridRegion mainAreaUpper;\n    public GridRegion\
+    \ mainAreaLower;\n    public GridRegion bottomPowerRail;\n\n    [Header(\"Debug\"\
+    )]\n    public bool showGizmos = true;\n\n    private List<GridRegion> allRegions;\n\
+    \    private Dictionary<string, bool> occupiedHoles = new Dictionary<string, bool>();\n\
+    \n    private void Start()\n    {\n        InitializeAllRegions();\n        InitilizeHoles();\n\
+    \    }\n\n    private void InitializeAllRegions()\n    {\n        topPowerRail.CalculateBounds(breadboardRoot);\n\
+    \        mainAreaUpper.CalculateBounds(breadboardRoot);\n        mainAreaLower.CalculateBounds(breadboardRoot);\n\
+    \        bottomPowerRail.CalculateBounds(breadboardRoot);\n\n        allRegions\
+    \ = new List<GridRegion>\n        {\n            topPowerRail,\n            mainAreaUpper,\n\
+    \            mainAreaLower,\n            bottomPowerRail\n        };\n    }\n\n\
+    \    private void InitilizeHoles()\n    {\n        foreach(GridRegion region in\
+    \ allRegions)\n        {\n            for (int row = 0; row < region.rows; row++)\n\
+    \            {\n                for (int col = 0; col < region.columns; col++)\n\
+    \                {\n                    Vector2Int gridCoord = new Vector2Int(col,\
+    \ row);\n                    string holeKey = $\"{region.regionName}_{gridCoord.x}_{gridCoord.y}\"\
+    ;\n                    occupiedHoles[holeKey] = false;\n                }\n  \
+    \          }\n        }\n    }\n\n    public bool TryGetSnapPoint(Vector3 legWorldPos,\
+    \ out Vector3 snapPoint, out GridRegion snapRegion, out string holeKey)\n    {\n\
+    \        Vector3 legLocalPos = breadboardRoot.InverseTransformPoint(legWorldPos);\n\
+    \n        foreach (GridRegion region in allRegions)\n        {\n            if\
+    \ (region.localBounds.Contains(legLocalPos))\n            {\n                Vector2Int\
+    \ gridCoord = CalculateNearestCoord(legLocalPos, region);\n                Vector3\
+    \ localHolePos = GetLocalHolePosition(gridCoord, region);\n\n                float\
+    \ distance = Vector3.Distance(localHolePos, legLocalPos);\n\n                holeKey\
+    \ = $\"{region.regionName}_{gridCoord.x}_{gridCoord.y}\";   \n               \
+    \ occupiedHoles.TryGetValue(holeKey, out bool isOccupied);\n\n               \
+    \ if (distance <= region.snapRange && !isOccupied)\n                {\n      \
+    \              snapPoint = breadboardRoot.TransformPoint(localHolePos);\n    \
+    \                snapRegion = region;\n                    return true;\n    \
+    \            }\n            }\n        }\n\n        snapPoint = Vector3.zero;\n\
+    \        snapRegion = null;\n        holeKey = \"\";\n        return false;\n\
+    \    }\n\n    private Vector2Int CalculateNearestCoord(Vector3 legLocalPos, GridRegion\
+    \ region)\n    {\n        Vector3 legPosRelToRegion = legLocalPos - region.localOrigin;\n\
+    \n        //Rows along x-axis (to match the breadboard)\n        int row = Mathf.RoundToInt(legPosRelToRegion.x\
+    \ / region.rowSpacing);\n        row = Mathf.Clamp(row, 0, region.rows - 1);\n\
+    \n        //Columns along z-axis (to match the breadboard)\n        int col;\n\
+    \        if (region.isSegmentedCol)\n        {\n            col = 0;\n       \
+    \     float minDistance = Mathf.Infinity;\n\n            for (int c = 0; c < region.columns;\
+    \ c++)\n            {\n                float colZPos = region.GetColumnXOffset(c);\n\
+    \                float distance = Mathf.Abs(colZPos - legPosRelToRegion.z);\n\n\
+    \                if (distance < minDistance)\n                {\n            \
+    \        minDistance = distance;\n                    col = c;\n             \
+    \   }\n            }\n        }\n        else\n        {\n            col = Mathf.RoundToInt(legPosRelToRegion.z\
+    \ / region.columnSpacing);\n            col = Mathf.Clamp(col, 0, region.columns\
+    \ - 1);\n        }\n\n        return new Vector2Int(col, row);\n    }\n\n    private\
+    \ Vector3 GetLocalHolePosition(Vector2Int gridCoord, GridRegion region)\n    {\n\
+    \        // SWAPPED: To match the breadboard's orientation\n        float x =\
+    \ region.localOrigin.x + gridCoord.y * region.rowSpacing;  // Rows along X\n \
+    \       float z = region.localOrigin.z + region.GetColumnXOffset(gridCoord.x);\
+    \  // Columns along Z\n        float y = region.localOrigin.y;\n\n        return\
+    \ new Vector3(x, y, z);\n    }\n\n    public void ReleaseHole(string holeKey)\n\
+    \    {\n        if(occupiedHoles.ContainsKey(holeKey))\n        {\n          \
+    \  occupiedHoles[holeKey] = false;\n        }\n    }\n\n    public void OccupyHole(string\
+    \ holeKey)\n    {\n        if (occupiedHoles.ContainsKey(holeKey))\n        {\n\
+    \            occupiedHoles[holeKey] = true;\n        }\n    }\n\n    private void\
+    \ OnDrawGizmos()\n    {\n        if (!showGizmos) return;\n        if (breadboardRoot\
+    \ == null) return;\n        if (!Application.isPlaying) return;\n\n        Color[]\
+    \ colors = { Color.red, Color.green, Color.cyan, Color.blue };\n        int colorIndex\
+    \ = 0;\n\n        foreach (GridRegion region in allRegions)\n        {\n     \
+    \       // Draw grid holes\n            Gizmos.color = colors[colorIndex];\n\n\
+    \            for (int row = 0; row < region.rows; row++)\n            {\n    \
+    \            for (int col = 0; col < region.columns; col++)\n                {\n\
+    \                    Vector2Int gridCoord = new Vector2Int(col, row);\n      \
+    \              Vector3 localHolePos = GetLocalHolePosition(gridCoord, region);\n\
+    \                    Vector3 worldPos = breadboardRoot.TransformPoint(localHolePos);\n\
+    \n\n                    Gizmos.DrawWireSphere(worldPos, region.snapRange);\n \
+    \               }\n            }\n\n            colorIndex++;\n        }\n   \
+    \ }\n}"
+- name: Breadboard\CircuitSolver.cs
+  content: "using System.Collections.Generic;\nusing UnityEngine;\n\npublic class\
+    \ CircuitSolver : MonoBehaviour\n{\n    [Header(\"Ref\")]\n    public BreadboardManager\
+    \ breadboardManager;\n\n    [Header(\"Voltage\")]\n    public float supplyVoltage\
+    \ = 5f;\n\n\n    private float simulationStepRate = 50f; //solves per second\n\
+    \    private float simulationTimer = 0f;\n    private bool hasDynamicComponents\
+    \ = false;\n\n\n    private Dictionary<string, Node> nodeMap = new Dictionary<string,\
+    \ Node>();\n    private List<CircuitComponent> components = new List<CircuitComponent>();\n\
+    \    \n\n\n    int nextNodeId;\n\n    private void Update()\n    {\n        if(!hasDynamicComponents)\
+    \ return;\n\n        float stepInterval = 1f /simulationStepRate;\n        simulationTimer\
+    \ += Time.deltaTime;\n\n        if(simulationTimer >= stepInterval)\n        {\n\
+    \            simulationTimer = 0f;\n            SolveStep(stepInterval);\n   \
+    \     }\n    }\n\n\n    public void Solve()\n    {\n        if (hasDynamicComponents)\
+    \ return;\n        SolveStep(0f);\n    }\n\n    public void SetHasDynamicComponents(bool\
+    \ value)\n    {\n        hasDynamicComponents = value;\n    }\n\n    private void\
+    \ SolveStep(float deltaTime)\n    {\n        nodeMap.Clear();\n        nextNodeId\
+    \ = 0;\n\n\n        //creating nodeMap\n        foreach (CircuitComponent comp\
+    \ in components)\n        {\n            foreach (ComponentLeg leg in comp.legs)\n\
+    \            {\n                if (!leg.isSnapped) continue;\n\n            \
+    \    string key = GetKeyNode(leg);\n                if (!nodeMap.ContainsKey(key))\n\
+    \                {\n                    nodeMap[key] = new Node(nextNodeId++);\n\
+    \                }\n                leg.node = nodeMap[key];\n            }\n\
+    \        }\n\n        MergeWireNodes();\n\n        //setting battery\n       \
+    \ foreach (CircuitComponent comp in components)\n        {\n            if (comp\
+    \ is BatteryComponent battery)\n            {\n                if (battery.isPowerOn\
+    \ && battery.legs[0].node != null && battery.legs[1].node != null)\n         \
+    \       {\n                    battery.legs[0].node.voltage = supplyVoltage;\n\
+    \                    battery.legs[1].node.voltage = 0f;\n                }\n \
+    \           }\n        }\n\n        if (IsCircuitValid())\n        {\n       \
+    \     SolveNodalAnalysis(deltaTime);\n\n            foreach(CircuitComponent comp\
+    \ in components)\n            {\n                comp.UpdateState(deltaTime, nodeMap);\n\
+    \            }\n\n            foreach (CircuitComponent comp in components)\n\
+    \            {\n                comp.Simulate(this);\n            }\n        }\n\
+    \        else\n        {\n            foreach(CircuitComponent comp in components)\n\
+    \            {\n                comp.ResetState();\n            }\n        }\n\
+    \n\n            \n    }\n\n    public void RegisterComponent(CircuitComponent\
+    \ comp)\n    {\n        if (!components.Contains(comp))\n        {\n         \
+    \   components.Add(comp);\n            RefreshDynamicFlag();\n            Solve();\n\
+    \        }\n\n    }\n\n    public void UnRegisterComponent(CircuitComponent comp)\n\
+    \    {\n        components.Remove(comp);\n\n        foreach (ComponentLeg leg\
+    \ in comp.legs)\n        {\n            leg.node = null;\n        }\n\n      \
+    \  comp.ResetState();\n        RefreshDynamicFlag();\n\n        Solve();\n   \
+    \ }\n\n    private void RefreshDynamicFlag()\n    {\n        hasDynamicComponents\
+    \ = false;\n\n        foreach (CircuitComponent comp in components)\n        {\n\
+    \            if(comp is CapacitorComponent)\n            {\n                hasDynamicComponents\
+    \ = true;\n                return;\n            }\n\n        }\n    }\n\n    private\
+    \ string GetKeyNode(ComponentLeg leg)\n    {\n        if (leg.snapTarget != null)\n\
+    \        {\n            return leg.snapTarget.nodeKey;\n        }\n\n\n      \
+    \  GridRegion legRegion = leg.snappedRegion;\n\n        Vector3 legLocalPos =\
+    \ breadboardManager.breadboardRoot.InverseTransformPoint(leg.transform.position);\n\
+    \        Vector3 legPosRelToRegion = legLocalPos - legRegion.localOrigin;\n\n\
+    \        if (legRegion.connectivityType == GridRegion.ConnectivityType.rowsConnected)\n\
+    \        {\n            int col;\n            if (legRegion.isSegmentedCol)\n\
+    \            {\n                col = 0;\n                float minDistance =\
+    \ Mathf.Infinity;\n                for (int c = 0; c < legRegion.columns; c++)\n\
+    \                {\n                    float colZPos = legRegion.GetColumnXOffset(c);\n\
+    \                    float distance = Mathf.Abs(legPosRelToRegion.z - colZPos);\n\
+    \                    if (distance < minDistance)\n                    {\n    \
+    \                    minDistance = distance;\n                        col = c;\n\
+    \                    }\n                }\n            }\n            else\n \
+    \           {\n                col = Mathf.RoundToInt(legPosRelToRegion.z / legRegion.columnSpacing);\n\
+    \                col = Mathf.Clamp(col, 0, legRegion.columns - 1);\n         \
+    \   }\n\n            return $\"{legRegion.regionName}_col_{col}\";\n        }\n\
+    \        //if (legRegion.connectivityType == GridRegion.ConnectivityType.rowsConnected)\n\
+    \        //{\n        //    int row = Mathf.RoundToInt(legPosRelToRegion.x / legRegion.rowSpacing);\n\
+    \        //    row = Mathf.Clamp(row, 0, legRegion.rows - 1);\n\n        //  \
+    \  if (legRegion.isSegmentedCol) // reusing this flag for segmentation\n     \
+    \   //    {\n        //        int segmentIndex = row / legRegion.segmentedColSize;\n\
+    \        //        return $\"{legRegion.regionName}_seg_{segmentIndex}\";\n  \
+    \      //    }\n        //    else\n        //    {\n        //        return\
+    \ $\"{legRegion.regionName}_rail\";\n        //    }\n        //}\n        else\n\
+    \        {\n            int col = Mathf.RoundToInt(legPosRelToRegion.z / legRegion.columnSpacing);\n\
+    \            col = Mathf.Clamp(col, 0, legRegion.columns - 1);\n\n           \
+    \ // Power rails (top/bottom \"source & ground\") are laid out as rows (one\n\
+    \            // conductor per row). The row index MUST be part of the node key\
+    \ so the\n            // positive and negative rails are not collapsed into a\
+    \ single node\n            // (which would short VCC to GND). Previously only\
+    \ the column/segment\n            // was used, merging both rails.\n         \
+    \   int row = Mathf.RoundToInt(legPosRelToRegion.x / legRegion.rowSpacing);\n\
+    \            row = Mathf.Clamp(row, 0, legRegion.rows - 1);\n\n            if\
+    \ (legRegion.isSegmentedCol)\n            {\n                int segmentIndex\
+    \ = col / legRegion.segmentedColSize;\n                return $\"{legRegion.regionName}_row{row}_seg_{segmentIndex}\"\
+    ;\n            }\n            else\n            {\n                return $\"\
+    {legRegion.regionName}_row{row}_rail\";\n            }\n        }\n    }\n\n \
+    \   public void SolveNodalAnalysis( float deltaTime)\n    {\n        //pre-step\
+    \ for LED\n        foreach (CircuitComponent comp in components)\n        {\n\
+    \            if(comp is LEDComponent led)\n            {\n                Node\
+    \ anode = led.legs[0].node;\n                Node cathode = led.legs[1].node;\n\
+    \n                if (anode == null || cathode == null) continue;\n\n        \
+    \        //case: 1 cathode is known & anode is unknown\n                if(cathode.voltage\
+    \ != -1f && anode.voltage == -1f)\n                {\n                    if(supplyVoltage\
+    \ - cathode.voltage >= led.forwardVoltage)\n                    {\n          \
+    \              anode.voltage = cathode.voltage + led.forwardVoltage;\n       \
+    \             }\n                }\n                //case: 1 cathode is unknown\
+    \ & anode is known\n                else if (cathode.voltage == -1f && anode.voltage\
+    \ != -1f)\n                {\n                    if(anode.voltage >= led.forwardVoltage)\n\
+    \                    {\n                        cathode.voltage = anode.voltage\
+    \ - led.forwardVoltage; //cathode should be lower than anode\n               \
+    \     }\n                }\n            }\n        }\n\n\n\n        List<Node>\
+    \ unknownNodes = new List<Node>();\n\n        //step 1: get the unknown nodes\n\
+    \        foreach (var kvp in nodeMap)\n        {\n            if (kvp.Value.voltage\
+    \ == -1f)\n            {\n                unknownNodes.Add(kvp.Value);\n     \
+    \       }\n        }\n\n\n        //setp 2: Create G-Matrix and I-Array\n    \
+    \    float[,] G = new float[unknownNodes.Count, unknownNodes.Count];\n       \
+    \ float[] I = new float[unknownNodes.Count];\n\n        //step 3: Stamp the components\n\
+    \        foreach (CircuitComponent comp in components)\n        {\n          \
+    \  comp.Stamp(G, I, unknownNodes, deltaTime);\n        }\n\n        \n\n     \
+    \   //step 4: solve the matrix\n        float[] voltagesArray = SolveGaussian(G,\
+    \ I);\n\n        //setp 5: assign voltages to unknown nodes\n        for (int\
+    \ i = 0; i < unknownNodes.Count; i++)\n        {\n            unknownNodes[i].voltage\
+    \ = voltagesArray[i];\n        }\n\n    }\n\n    public bool IsCircuitValid()\n\
+    \    {\n\n        foreach (CircuitComponent comp in components)\n        {\n \
+    \           if(comp is BatteryComponent b && b.isPowerOn)\n            {\n\n \
+    \               if (HasCompletePath(b.legs[0].node, b.legs[1].node, out bool resistorInPath))\n\
+    \                {\n                    Debug.Log($\"resistorInPath: {resistorInPath}\"\
+    );\n\n                    //if(resistorInPath)\n                    //    return\
+    \ true;\n                    return true;\n                }\n               \
+    \ \n            }\n        }\n        return false;\n\n    }\n\n    public bool\
+    \ HasCompletePath(Node startNode, Node endNode, out bool resistorInPath)\n   \
+    \ {\n        HashSet<Node> visited = new HashSet<Node>();\n        Queue<Node>\
+    \ hasToCheck = new Queue<Node>();\n        resistorInPath = false;\n\n       \
+    \ hasToCheck.Enqueue(startNode);\n        visited.Add(startNode);\n\n        while(hasToCheck.Count\
+    \ > 0)\n        {\n            Node currentNode = hasToCheck.Dequeue();\n\n  \
+    \          if (currentNode == endNode)\n            {\n                return\
+    \ true;\n            }\n\n            foreach(CircuitComponent comp in components)\n\
+    \            {\n                if(comp is BatteryComponent) continue;\n     \
+    \           if (comp is ResisterComponent) resistorInPath = true;\n\n        \
+    \        for(int i = 0; i < comp.legs.Length; i++)\n                {\n      \
+    \              for(int j = 0; j < comp.legs.Length; j++)\n                   \
+    \ {\n                        if (i == j) continue;\n                        if\
+    \ (comp.legs[i].node == currentNode)\n                        {\n            \
+    \                Node nextNode = comp.legs[j].node;\n                        \
+    \    if (nextNode == null) continue;\n\n                            if (!visited.Contains(nextNode))\n\
+    \                            {\n                                hasToCheck.Enqueue(nextNode);\n\
+    \                                visited.Add(nextNode);\n                    \
+    \        }\n                        }\n                    }\n               \
+    \ }\n            }\n        }\n        return false;\n    }\n\n    //This is matrix\
+    \ solving function, copy pasted from claude, basic idea is\n    //1. take one\
+    \ equation\n    //2. get factor by dividing one quotient(factor is 2/1.2 or 3.2/4\
+    \  0.5 + 2B + 3.2C = 4 | 3 + 1.2B + 4C = 1 ) this goes on until one unknown is\
+    \ remaining in the equation\n    //3. now multiply that factor with one equation\
+    \ to remove that variable, this goes on until one equation is left\n    //4. substitute\
+    \ the value got by solving\n    //5. add to the list\n    private float[] SolveGaussian(float[,]\
+    \ G, float[] I)\n    {\n        int n = I.Length;\n\n        // Forward elimination\n\
+    \        for (int i = 0; i < n; i++)\n        {\n            for (int j = i +\
+    \ 1; j < n; j++)\n            {\n                if (G[i, i] == 0) continue;\n\
+    \                float factor = G[j, i] / G[i, i];\n\n                for (int\
+    \ k = i; k < n; k++)\n                {\n                    G[j, k] -= factor\
+    \ * G[i, k];\n                }\n\n                I[j] -= factor * I[i];\n  \
+    \          }\n        }\n\n        // Back substitution\n        float[] result\
+    \ = new float[n];\n\n        for (int i = n - 1; i >= 0; i--)\n        {\n   \
+    \         result[i] = I[i];\n\n            for (int j = i + 1; j < n; j++)\n \
+    \           {\n                result[i] -= G[i, j] * result[j];\n           \
+    \ }\n\n            if (G[i, i] == 0) continue;\n            result[i] /= G[i,\
+    \ i];\n        }\n\n        return result;\n    }\n\n    private void MergeWireNodes()\n\
+    \    {\n        foreach (CircuitComponent comp in components)\n        {\n   \
+    \         if (comp is JumperWireComponent wireComponent)\n            {\n    \
+    \            if (wireComponent.legs[0].node == null) continue;\n             \
+    \   if (wireComponent.legs[1].node == null) continue;\n\n                Node\
+    \ nodeA = wireComponent.legs[0].node;\n                Node nodeB = wireComponent.legs[1].node;\n\
+    \n                if (nodeA == null || nodeB == null) continue;\n            \
+    \    if (nodeA == nodeB) continue;\n\n                MergeIntoOneNode(nodeA,\
+    \ nodeB);\n            }\n        }\n    }\n\n    private void MergeIntoOneNode(Node\
+    \ keepNode, Node removeNode)\n    {\n        if (keepNode == null || removeNode\
+    \ == null) return;\n\n        foreach(CircuitComponent comp in components)\n \
+    \       {\n            foreach(ComponentLeg leg in comp.legs)\n            {\n\
+    \                if (leg.node == removeNode)\n                {\n            \
+    \        leg.node = keepNode;\n                }\n            }\n        }\n\n\
+    \        //update nodeMap\n\n        foreach(var key in new List<string>(nodeMap.Keys))\n\
+    \        {\n            if (nodeMap[key] == removeNode)\n            {\n     \
+    \           nodeMap[key] = keepNode;\n            }\n        }\n    }\n}\n"
+- name: Breadboard\GridRegion.cs
+  content: |
+    using UnityEngine;
+
+
+    [System.Serializable]
+    public class GridRegion
+    {
+        [Header("Identity")]
+        public string regionName;
+        public ConnectivityType connectivityType;
+
+
+        [Header("Grid Related parameters")]
+        public Vector3 localOrigin;
+        public Transform originMaker;
+        public int rows;
+        public int columns;
+        public float rowSpacing;
+        public float columnSpacing;
+
+        public bool isSegmentedCol = false;
+        public int segmentedColSize = 5;
+        public float segmentedColGap = 0.0592f;
+
+        public float snapRange = 1f;
+        Vector3 size;
+        Vector3 center;
+
+        [HideInInspector]
+        public Bounds localBounds;
+
+
+        public void CalculateBounds(Transform breadboardRoot)
+        {
+            if(originMaker != null)
+            {
+                localOrigin = breadboardRoot.InverseTransformPoint(originMaker.position);
+            }
+
+            float totalWidth;
+
+            if (isSegmentedCol)
+            {
+                int lastCol = columns - 1;
+                totalWidth = GetColumnXOffset(lastCol);
+            }
+            else
+            {
+                totalWidth = columns * columnSpacing;
+            }
+
+
+            size = new Vector3(rows * rowSpacing, 0.01f,totalWidth);
+
+            center = localOrigin + new Vector3(size.x / 2, 0, size.z / 2);
+
+            localBounds = new Bounds(center, size);
+
+
+        }
+
+
+        public float GetColumnXOffset(int col)
+        {
+            if (isSegmentedCol)
+            {
+                int colBlockIndex = col / segmentedColSize;
+                return col * columnSpacing + colBlockIndex * segmentedColGap;
+            }
+            else
+            {
+                return col * columnSpacing;
+            }
+        }
+
+
+        public enum ConnectivityType
+        {
+            columnsConnected,
+            rowsConnected
+        }
+
+    }
+- name: Breadboard\Node.cs
+  content: |
+    public class Node
+    {
+        public int nodeId;
+        public float voltage = -1f;
+
+        public Node(int id)
+        {
+            nodeId = id;
+        }
+    }
+- name: Components\BatteryComponent.cs
+  content: "using System.Collections;\nusing System.Collections.Generic;\nusing UnityEngine;\n\
+    using UnityEngine.XR.Interaction.Toolkit;\n\npublic class BatteryComponent : CircuitComponent\n\
+    {\n    [Header(\"Switch\")]\n    public bool isPowerOn = false;\n\n\n    public\
+    \ XRSimpleInteractable simpleInteractable;\n    public CircuitSolver solver;\n\
+    \n    //[Header(\"Light Visuals\")]\n    //public Light powerLight;\n    //public\
+    \ Color onColor = Color.green;\n    //public Color offColor = Color.gray;\n\n\n\
+    \    private void Start()\n    {\n        solver = FindAnyObjectByType<CircuitSolver>();\n\
+    \n        isPowerOn = true;\n        if (solver != null) OnPlaced();\n\n     \
+    \   if (simpleInteractable != null)\n        {\n            simpleInteractable.selectEntered.AddListener(OnSwitchFlip);\n\
+    \        }\n    }\n\n    private void OnSwitchFlip(SelectEnterEventArgs args)\n\
+    \    {\n        isPowerOn = !isPowerOn;\n        //ApplyVisuals();\n\n       \
+    \ if(solver != null)\n        {\n            solver.Solve();\n        }\n    \
+    \    \n    }\n    public void OnPlaced()\n    {\n        isPowerOn = true;\n \
+    \       //ApplyVisuals();\n        \n        foreach(ComponentLeg leg in legs)\n\
+    \        {\n            leg.isSnapped = true;\n            leg.snapTarget = leg.GetComponent<SnapTarget>();\n\
+    \        }\n\n        if (solver != null) solver.RegisterComponent(this);\n  \
+    \  }\n\n    //private void ApplyVisuals()\n    //{\n    //    if(powerLight !=\
+    \ null)\n    //    {\n    //        powerLight.color = isPowerOn ? onColor : offColor;\n\
+    \    //        powerLight.intensity = isPowerOn ? 1.5f : 0.2f;\n    //    }\n\
+    \    //}\n\n    public override void Simulate(CircuitSolver circuitSolver)\n \
+    \   {\n        //battery can't simulate, it is just a power source\n    }\n\n\
+    \    public override void Stamp(float[,] G, float[] I, List<Node> unknownNodes,\
+    \ float deltaTime)\n    {\n        //no need to stamp battery into matrix, already\
+    \ voltages of battery set in editor\n    }\n\n    public override void UpdateState(float\
+    \ deltaTime, Dictionary<string, Node> nodeMap)\n    {\n        //no need to update\n\
+    \    }\n    public override void ResetState()\n    {\n        //ApplyVisuals();\n\
+    \    }\n\n    private void AssignSnapTargets()\n    {\n        Transform batteryPosLeg\
+    \ = transform.Find(\"PosLeg\");\n        Transform batteryNegLeg = transform.Find(\"\
+    NegLeg\");\n        SnapTargetManager snapTargetManager = FindAnyObjectByType<SnapTargetManager>();\n\
+    \n\n        snapTargetManager.SnapTargets.Add(batteryPosLeg.GetComponent<SnapTarget>());\n\
+    \        snapTargetManager.SnapTargets.Add(batteryNegLeg.GetComponent<SnapTarget>());\n\
+    \    }\n\n    private void ClearSnapTargets()\n    {\n        Transform batteryPosLeg\
+    \ = transform.Find(\"PosLeg\");\n        Transform batteryNegLeg = transform.Find(\"\
+    NegLeg\");\n        SnapTargetManager snapTargetManager = FindAnyObjectByType<SnapTargetManager>();\n\
+    \n        if (snapTargetManager == null || batteryPosLeg == null || batteryNegLeg\
+    \ == null) return;\n\n        snapTargetManager.SnapTargets.Remove(batteryPosLeg.GetComponent<SnapTarget>());\n\
+    \        snapTargetManager.SnapTargets.Remove(batteryNegLeg.GetComponent<SnapTarget>());\n\
+    \    }\n\n\n    public override void SetValue(float value)\n    {\n        solver\
+    \ = FindAnyObjectByType<CircuitSolver>();\n        solver.supplyVoltage = value;\n\
+    \n        AssignSnapTargets();\n    }\n\n    private void OnDestroy()\n    {\n\
+    \        ClearSnapTargets();\n    }\n\n}\n"
+- name: Components\CapacitorComponent.cs
+  content: "using System.Collections;\nusing System.Collections.Generic;\nusing UnityEngine;\n\
+    \npublic class CapacitorComponent : CircuitComponent\n{\n\n\n    [Header(\"Capacitor\
+    \ Properties\")]\n    public float capacitance = 0.001f;\n    private float V_prev\
+    \ = 0f;\n\n    private CircuitSolver solver;\n\n    private void Start()\n   \
+    \ {\n        solver = FindAnyObjectByType<CircuitSolver>();\n    }\n\n\n    public\
+    \ override void Simulate(CircuitSolver solver)\n    {\n        //nothing to visualize\n\
+    \    }\n    public override void Stamp(float[,] G, float[] I, List<Node> unknownNodes,\
+    \ float deltaTime)\n    {\n        if (deltaTime <= 0f) return;\n\n\n        Node\
+    \ nodeA = legs[0].node;\n        Node nodeB = legs[1].node;\n\n\n        if(nodeA\
+    \ == null || nodeB == null) return;\n\n        float G_eq = capacitance / deltaTime;\n\
+    \        float I_eq = G_eq * V_prev;\n\n        int indexA = unknownNodes.IndexOf(nodeA);\n\
+    \        int indexB = unknownNodes.IndexOf(nodeB);\n\n        //situation 1: when\
+    \ both nodes are unknown\n        if (indexA >= 0 && indexB >= 0)\n        {\n\
+    \            G[indexA, indexA] += G_eq;\n            G[indexB, indexB] += G_eq;\n\
+    \            G[indexA, indexB] -= G_eq;\n            G[indexB, indexA] -= G_eq;\n\
+    \        }\n        //situation 2: when A is known and B unknown\n        else\
+    \ if (indexA < 0 && indexB >= 0)\n        {\n            G[indexB, indexB] +=\
+    \ G_eq;\n            I[indexB] += G_eq * nodeA.voltage;\n        }\n        //situation\
+    \ 3: when B is known and A unknown\n        else if (indexA >= 0 && indexB < 0)\n\
+    \        {\n            G[indexA, indexA] += G_eq;\n            I[indexA] += G_eq\
+    \ * nodeB.voltage;\n        }\n\n        if(indexA >= 0) I[indexA] -= I_eq;\n\
+    \        if(indexB >= 0) I[indexB] += I_eq;\n    }\n\n    public override void\
+    \ SetValue(float value)\n    {\n        capacitance = value;\n    }\n\n    public\
+    \ override void UpdateState(float deltaTime, Dictionary<string, Node> nodeMap)\n\
+    \    {\n        if (legs[0].node == null || legs[1].node == null) return;\n\n\
+    \        V_prev = legs[0].node.voltage - legs[1].node.voltage;\n        \n   \
+    \ }\n\n    public override void ResetState()\n    {\n        V_prev = 0f;\n  \
+    \  }\n}\n"
+- name: Components\CircuitComponent.cs
+  content: |
+    using System.Collections;
+    using System.Collections.Generic;
+    using UnityEngine;
+
+    public abstract class CircuitComponent : MonoBehaviour
+    {
+        public ComponentLeg[] legs;
+
+        public virtual bool CanSnap => true;
+        public abstract void Simulate(CircuitSolver solver);
+        public abstract void Stamp(float[,] G, float[] I, List<Node> unknownNodes, float deltaTime);
+        public abstract void UpdateState(float deltaTime, Dictionary<string, Node> nodeMap);
+        public abstract void ResetState();
+        public abstract void SetValue(float value);
+
+        public bool IsFullyConnected()
+        {
+            foreach(ComponentLeg leg in legs)
+            {
+                if(leg.node == null) return false;
+            }
+            return true;
+        }
+
+        protected float GetVoltageDrop(int legA, int legB)
+        {
+            if(legs.Length < 2)
+            {
+                return 0f;
+            }
+
+            if (legs[legA].node == null || legs[legB].node == null) return 0f;
+
+            return legs[legA].node.voltage - legs[legB].node.voltage;
+        }
+
+
+    }
+- name: Components\ComponentLeg.cs
+  content: |
+    using UnityEngine;
+
+    public class ComponentLeg : MonoBehaviour
+    {
+        public string legName;
+
+        [HideInInspector] public Node node = null;
+        [HideInInspector] public bool isSnapped = false;
+        [HideInInspector] public GridRegion snappedRegion = null;
+        [HideInInspector] public SnapTarget snapTarget = null;
+        [HideInInspector] public string occupiedHoleKey = "";
+
+        public void ClearSnap()
+        {
+            node = null;
+            snappedRegion = null;
+            snapTarget = null;
+            isSnapped = false;
+
+        }
+    }
+- name: Components\JumperWireComponent.cs
+  content: "\nusing System.Collections.Generic;\n\npublic class JumperWireComponent\
+    \ : CircuitComponent\n{\n    public PlugSnappable plugA;\n    public PlugSnappable\
+    \ plugB;\n    public float wireResistance = 0.0001f;\n    private CircuitSolver\
+    \ solver;\n\n    private void Awake()\n    {\n        solver = FindAnyObjectByType<CircuitSolver>();\n\
+    \n        legs = new ComponentLeg[2];\n        if(plugA != null) legs[0] = plugA.leg;\n\
+    \        if(plugB != null) legs[1] = plugB.leg;\n    }\n\n    public override\
+    \ void Simulate(CircuitSolver solver)\n    {\n        if (!IsFullyConnected())\
+    \ return;\n\n        float current = GetVoltageDrop(0, 1) / wireResistance;\n\
+    \    }\n\n    public override void Stamp(float[,] G, float[] I, List<Node> unknownNodes,\
+    \ float deltaTime)\n    {\n        //Node nodeA = legs[0].node;\n        //Node\
+    \ nodeB = legs[1].node; \n        //float g = 1f / wireResistance;\n\n       \
+    \ //int indexA = unknownNodes.IndexOf(nodeA); //we get -1 if node is not found\
+    \ in the list i.e, node is known\n        //int indexB = unknownNodes.IndexOf(nodeB);\n\
+    \n\n        ////situation 1: when both nodes are unknown\n        //if (indexA\
+    \ >= 0 && indexB >= 0)\n        //{\n        //    G[indexA, indexA] += g;\n \
+    \       //    G[indexB, indexB] += g;\n        //    G[indexA, indexB] -= g;\n\
+    \        //    G[indexB, indexA] -= g;\n        //}\n        ////situation 2:\
+    \ when A is known and B unknown\n        //else if (indexA < 0 && indexB >= 0)\n\
+    \        //{\n        //    G[indexB, indexB] += g;\n        //    I[indexB] +=\
+    \ g * nodeA.voltage;\n        //}\n        ////situation 3: when B is known and\
+    \ A unknown\n        //else if (indexA >= 0 && indexB < 0)\n        //{\n    \
+    \    //    G[indexA, indexA] += g;\n        //    I[indexA] += g * nodeB.voltage;\n\
+    \        //}\n    }\n\n    public override void ResetState()\n    {\n        //no\
+    \ reset needed\n    }\n    public override void UpdateState(float deltaTime, Dictionary<string,\
+    \ Node> nodeMap)\n    {\n        //no need to update\n    }\n\n    public override\
+    \ void SetValue(float value)\n    {\n        \n    }\n\n    public void OnPlugSnapped()\n\
+    \    {\n        if(plugA.isSnapped && plugB.isSnapped)\n        {\n          \
+    \  if (solver != null) solver.RegisterComponent(this);\n        }\n        AudioManager.instance?.PlayAttachSound();\n\
+    \    }\n\n    public void OnPlugUnsnapped()\n    {\n        if (solver != null)\
+    \ solver.UnRegisterComponent(this);\n        AudioManager.instance?.PlayDetachSound();\n\
+    \    }\n\n\n}\n"
+- name: Components\LEDComponent.cs
+  content: "using System.Collections.Generic;\nusing UnityEngine;\n\npublic class\
+    \ LEDComponent : CircuitComponent\n{\n    [Header(\"LED Properties\")]\n    public\
+    \ float forwardVoltage = 2.0f;\n    public float maxSafeCurrent = 0.030f;\n  \
+    \  float ledResistance;\n    public Color ledColor = Color.red;\n\n\n    [Header(\"\
+    Visuals\")]\n    public MeshRenderer bulbRender;\n    public Material bulbGlowMaterial;\n\
+    \    public Material ledMat;\n    public Light glowLight;\n    public ParticleSystem[]\
+    \ blownParticles;\n\n    [Header(\"LED Colors\")]\n    public Color infraredColor;\n\
+    \    public Color redColor;\n    public Color orangeColor;\n    public Color yellowColor;\n\
+    \    public Color greenColor;\n    public Color blueColor;\n    public Color whiteColor;\n\
+    \    public Color ultraVioletColor;\n\n\n    public Mesh ledTopPartBrokenMesh;\n\
+    \    public Mesh ledBottomBrokenPartMesh;\n    public Material blownMaterial;\n\
+    \n\n    private LEDAudioController ledAudioController;\n\n\n\n\n    public enum\
+    \ LEDState {Off, Glowing, Blown};\n    public LEDState currentState = LEDState.Off;\n\
+    \n    private static readonly int EmissionColor = Shader.PropertyToID(\"_EmissionColor\"\
+    );\n\n\n    private void Start()\n    {\n        currentState = LEDState.Off;\n\
+    \        ledAudioController = GetComponent<LEDAudioController>();\n\n        //\
+    \ ledResistance was never initialised, causing a divide-by-zero (NaN current)\n\
+    \        // in Simulate(). Derive a sane dynamic resistance from Vf / Imax.\n\
+    \        if (maxSafeCurrent > 0f && forwardVoltage > 0f)\n            ledResistance\
+    \ = forwardVoltage / maxSafeCurrent;\n        else\n            ledResistance\
+    \ = 100f;\n    }\n\n    public override bool CanSnap => currentState != LEDState.Blown;\n\
+    \n    public override void UpdateState(float deltaTime, Dictionary<string, Node>\
+    \ nodeMap)\n    {\n        //no need to update\n    }\n\n    public override void\
+    \ Simulate(CircuitSolver solver)\n    {\n        if (currentState == LEDState.Blown)\
+    \ return;\n\n        //if two legs are not connected then LED will not glow\n\
+    \        if (!IsFullyConnected())\n        {\n            SetState(LEDState.Off);\n\
+    \            return;\n        }\n\n        //here we are passing leg[0] and leg[1]\
+    \ because this method automatically takes legs from circuitComponent\n       \
+    \ float voltageDrop = GetVoltageDrop(0, 1);\n\n        if (voltageDrop < forwardVoltage)\n\
+    \        {\n            if(voltageDrop < 0)\n                Debug.Log(\"Circuit\
+    \ polarity is wrong!, Try change polarity\");\n\n            else\n          \
+    \      Debug.Log($\"voltage: {voltageDrop} is not enough\");\n\n            SetState(LEDState.Off);\n\
+    \            return;\n        }\n\n\n        if (ledResistance <= 0f) ledResistance\
+    \ = 100f;\n        float current = GetVoltageDrop(0, 1) / ledResistance;\n\n \
+    \       if (current > maxSafeCurrent)\n        {\n            Debug.Log($\"[LED\
+    \ {GetInstanceID()}] Blown\");\n            SetState(LEDState.Blown);\n      \
+    \  }\n        else\n        {\n            Debug.Log($\"[LED {GetInstanceID()}]\
+    \ Glowing\");\n            SetState(LEDState.Glowing);\n        }\n    }\n\n \
+    \   public override void Stamp(float[,] G, float[] I, List<Node> unknownNodes,\
+    \ float deltaTime)\n    {\n        //\n    }\n\n    public override void ResetState()\n\
+    \    {\n        if (currentState == LEDState.Blown) return;\n        currentState\
+    \ = LEDState.Off;\n        ApplyOff();\n    }\n\n    public override void SetValue(float\
+    \ value)\n    {\n        if (bulbRender != null)\n            bulbGlowMaterial\
+    \ = bulbRender.material;\n\n        if (ledMat != null)\n            ledMat =\
+    \ new Material(ledMat);\n\n\n\n        forwardVoltage = value;\n        if (forwardVoltage\
+    \ <= 2.2f && forwardVoltage >= 1.8f)\n            maxSafeCurrent = 0.030f;\n \
+    \       else if (forwardVoltage >= 3.0f && forwardVoltage <= 3.6f)\n         \
+    \   maxSafeCurrent = 0.025f;\n        else\n            maxSafeCurrent = 0.050f;\n\
+    \n            \n        ledResistance = forwardVoltage / maxSafeCurrent;\n   \
+    \     AssignColorBasedOnVoltage(forwardVoltage);\n    }\n\n    private void AssignColorBasedOnVoltage(float\
+    \ fwdVoltage)\n    {\n        switch(fwdVoltage)\n        {\n            case\
+    \ 1.2f:\n                AssignColor(infraredColor);\n                break;\n\
+    \            case 2f:\n                AssignColor(redColor);\n              \
+    \  break;\n            case 2.0001f:\n                AssignColor(orangeColor);\n\
+    \                break;\n            case 2.1f:\n                AssignColor(yellowColor);\n\
+    \                break;\n            case 3f:\n                AssignColor(greenColor);\n\
+    \                break;\n            case 3.2f:\n                AssignColor(blueColor);\n\
+    \                break;\n            case 3.2001f:\n                AssignColor(whiteColor);\n\
+    \                break;\n            case 3.5f:\n                AssignColor(ultraVioletColor);\n\
+    \                break;\n        }\n    }\n\n    private void AssignColor(Color\
+    \ color)\n    {\n        ledMat.color = color;\n        this.ledColor = color;\n\
+    \n        MeshRenderer ledTopRenderer = transform.Find(\"Exposy_Case\").GetComponent<MeshRenderer>();\n\
+    \        MeshRenderer ledBottomRenderer = transform.Find(\"Flat_Spot\").GetComponent<MeshRenderer>();\n\
+    \n        if (ledTopRenderer != null && ledBottomRenderer != null)\n        {\n\
+    \            ledTopRenderer.material = ledMat;\n            ledBottomRenderer.material\
+    \ = ledMat;\n        }\n    }\n\n    private void SetState(LEDState newState)\n\
+    \    {\n        if (currentState == LEDState.Blown) return;\n\n        currentState\
+    \ = newState;\n\n        switch(newState)\n        {\n            case LEDState.Glowing:\n\
+    \                ApplyGlow();\n                break;\n            case LEDState.Off:\n\
+    \                ApplyOff();\n                break;\n            case LEDState.Blown:\n\
+    \                ApplyBlown();\n                break;\n        }\n    }\n\n\n\
+    \    private void ApplyOff()\n    {\n        if(bulbGlowMaterial != null)\n  \
+    \      {\n            bulbGlowMaterial.DisableKeyword(\"_EMISSION\");\n      \
+    \      bulbGlowMaterial.SetColor(EmissionColor, Color.black);\n            bulbGlowMaterial.globalIlluminationFlags\
+    \ = MaterialGlobalIlluminationFlags.EmissiveIsBlack;\n        }\n\n        if(glowLight\
+    \ != null)\n        {\n            glowLight.enabled = false;\n        }\n\n \
+    \       ledAudioController?.StopLEDHumSound();\n    }\n\n    private void ApplyGlow()\n\
+    \    {\n        if (bulbGlowMaterial != null)\n        {\n            bulbGlowMaterial.EnableKeyword(\"\
+    _EMISSION\");\n            bulbGlowMaterial.SetColor(EmissionColor, ledColor *\
+    \ 2f);\n            bulbGlowMaterial.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;\n\
+    \        }\n\n        if (glowLight != null)\n        {\n            glowLight.enabled\
+    \ = true;\n            glowLight.color = ledColor;\n            glowLight.intensity\
+    \ = 2f;\n        }\n\n        ledAudioController?.PlayLEDHumSound();\n    }\n\n\
+    \    private void ApplyBlown()\n    {\n        if(blownParticles != null)\n  \
+    \      {\n            foreach(ParticleSystem effect in blownParticles)\n     \
+    \           effect.Play();\n        }\n\n        MeshFilter topMeshFilter = transform.Find(\"\
+    Exposy_Case\").GetComponent<MeshFilter>();\n        MeshFilter bottomMeshFilter\
+    \ = transform.Find(\"Flat_Spot\").GetComponent<MeshFilter>();\n        MeshRenderer\
+    \ mr = transform.Find(\"Exposy_Case\").GetComponent<MeshRenderer>();\n       \
+    \ MeshRenderer mr2 = transform.Find(\"Flat_Spot\").GetComponent<MeshRenderer>();\n\
+    \n        if (topMeshFilter != null && bottomMeshFilter != null)\n        {\n\
+    \            topMeshFilter.mesh = ledTopPartBrokenMesh;\n            bottomMeshFilter.mesh\
+    \ = ledBottomBrokenPartMesh;\n            mr.material = blownMaterial;\n     \
+    \       mr2.material = blownMaterial;\n        }\n\n        ledAudioController?.StopLEDHumSound();\n\
+    \        ledAudioController?.PlayLEDBlownSound();\n\n\n        Invoke(nameof(ApplyOff),\
+    \ 0.1f);\n    }\n\n\n}\n"
+- name: Components\ResisterComponent.cs
+  content: "using System.Collections;\nusing System.Collections.Generic;\nusing System.Linq;\n\
+    using UnityEngine;\n\npublic class ResisterComponent : CircuitComponent\n{\n \
+    \   [Header(\"Resistance\")]\n    public float resistance = 220f;\n\n    [Header(\"\
+    Color Code Materials\")]\n    public Material[] digitalMaterials;\n    public\
+    \ Material goldMaterial;\n\n    public MeshRenderer meshRenderer;\n\n    private\
+    \ const int SLOT_BAND_1 = 4;\n    private const int SLOT_BAND_2 = 3;\n    private\
+    \ const int SLOT_MULTIPLIER = 2;\n    private const int SLOT_TOLERANCE = 1;\n\n\
+    \    private void Awake()\n    {\n        meshRenderer = GetComponent<MeshRenderer>();\n\
+    \    }\n\n    public override void Simulate(CircuitSolver solver)\n    {\n   \
+    \     if(!IsFullyConnected()) return;\n\n        float current = GetVoltageDrop(0,\
+    \ 1) / resistance;\n\n    }\n\n    public override void Stamp(float[,] G, float[]\
+    \ I, List<Node> unknownNodes, float deltaTime)\n    {\n        Node nodeA = legs[0].node;\n\
+    \        Node nodeB = legs[1].node;\n\n        float g = 1f / resistance;\n\n\
+    \        int indexA = unknownNodes.IndexOf(nodeA); //we get -1 if node is not\
+    \ found in the list i.e, node is known\n        int indexB = unknownNodes.IndexOf(nodeB);\n\
+    \n\n        //situation 1: when both nodes are unknown\n        if (indexA >=\
+    \ 0 && indexB >= 0)\n        {\n            G[indexA, indexA] += g;\n        \
+    \    G[indexB, indexB] += g;\n            G[indexA, indexB] -= g;\n          \
+    \  G[indexB, indexA] -= g;\n        }\n        //situation 2: when A is known\
+    \ and B unknown\n        else if(indexA < 0 && indexB >= 0)\n        {\n     \
+    \       G[indexB, indexB] += g;\n            I[indexB] += g * nodeA.voltage;\n\
+    \        }\n        //situation 3: when B is known and A unknown\n        else\
+    \ if (indexA >= 0 && indexB < 0)\n        {\n            G[indexA, indexA] +=\
+    \ g;\n            I[indexA] += g * nodeB.voltage;\n        }\n    }\n\n    public\
+    \ override void ResetState()\n    {\n        //no reset required\n    }\n    public\
+    \ override void UpdateState(float deltaTime, Dictionary<string, Node> nodeMap)\n\
+    \    {\n        //no need to update\n    }\n\n    public override void SetValue(float\
+    \ value)\n    {\n        resistance = value;\n        AppyColorCode(value);\n\
+    \    }\n\n    private void AppyColorCode(float resistance)\n    {\n        if(meshRenderer\
+    \ == null || digitalMaterials.Length < 10)\n        {\n            Debug.LogWarning($\"\
+    Resistor Comp: meshRender is not assigned or color palatte is not assigned, materials\
+    \ length: {digitalMaterials.Length}\");\n            return;\n        }\n\n  \
+    \      float log = Mathf.Log10(resistance);\n        int exponent = Mathf.FloorToInt(log);\n\
+    \n        int firstDigit = Mathf.FloorToInt(resistance/Mathf.Pow(10, exponent));\n\
+    \        int secondDigit = Mathf.FloorToInt(resistance / Mathf.Pow(10, exponent\
+    \ - 1) % 10);\n        \n\n        int multiplierPower = exponent - 1;\n\n   \
+    \     Material[] currentMaterials = meshRenderer.materials;\n\n\n        currentMaterials[SLOT_BAND_1]\
+    \ = digitalMaterials[firstDigit];\n        currentMaterials[SLOT_BAND_2] = digitalMaterials[secondDigit];\n\
+    \n        if (multiplierPower >= 0 && multiplierPower < 10)\n            currentMaterials[SLOT_MULTIPLIER]\
+    \ = digitalMaterials[multiplierPower];\n        else if (multiplierPower < 0)\n\
+    \            currentMaterials[SLOT_MULTIPLIER] = digitalMaterials[0];\n\n    \
+    \    currentMaterials[SLOT_TOLERANCE] = goldMaterial;\n\n        meshRenderer.materials\
+    \ = currentMaterials;\n    }\n}\n"
+- name: Haptics\HapticController.cs
+  content: |
+    using System.Collections;
+    using System.Collections.Generic;
+    using UnityEngine;
+    using UnityEngine.XR.Interaction.Toolkit;
+
+    public class HapticController : MonoBehaviour
+    {
+
+        public static HapticController instance;
+
+        private void Awake()
+        {
+            instance = this;
+        }
+
+        public void TriggerHaptics(float amplitude, float duration, XRGrabInteractable xrGrab)
+        {
+
+            foreach (var interactor in xrGrab.interactorsSelecting)
+            {
+                if (interactor is XRBaseControllerInteractor controllerInteractor && controllerInteractor.xrController != null)
+                {
+                    controllerInteractor.xrController.SendHapticImpulse(amplitude, duration);
+                }
+            }
+        }
+    }
+- name: Shop System\ComponentEntrySO.cs
+  content: |
+    using System.Collections;
+    using System.Collections.Generic;
+    using UnityEngine;
+
+
+    [CreateAssetMenu(fileName = "NewComponent", menuName = "VR Lab/Component Entry")]
+
+    public class ComponentEntrySO : ScriptableObject
+    {
+        public string componentName;
+        public ComponentCategory category;
+        public Sprite icon;
+
+        public GameObject prefab;
+
+        public List<string> valueLabels = new List<string>();
+        public List<float> values = new List<float>();
+
+        public bool HasValues => valueLabels != null && values.Count > 0;
+    }
+
+
+    public enum ComponentCategory
+    {
+        Power,
+        Passive,
+        Active,
+        Wires
+    }
+- name: Shop System\ShopInputHandler.cs
+  content: "using UnityEngine;\nusing UnityEngine.Events;\nusing UnityEngine.XR;\n\
+    using UnityEngine.XR.Interaction.Toolkit;\n\npublic class ShopInputHandler : MonoBehaviour\n\
+    {\n    public Transform leftHandTranform;\n\n    [Header(\"Gesture Settings\"\
+    )]\n    //[SerializeField] private float palmUpThreshold = 0.8f;\n    //[SerializeField]\
+    \ private float gestureHoldDuration = 0.6f;\n    //[SerializeField] private float\
+    \ gestureCoolDown = 1f;\n\n    public UnityEvent onShopToggleRequested;\n\n  \
+    \  private InputDevice _rightHandDevice;\n    private bool _prevBBtnState = false;\n\
+    \    //private float _gestureHeldTime = 0f;\n    private float _lastToggleTime\
+    \ = -999f;\n    //private bool _gestureTriggeredThisPose = false;\n\n    private\
+    \ void Start()\n    {\n        TryGetRightHandDevice();\n    }\n\n    private\
+    \ void Update()\n    {\n        if (!_rightHandDevice.isValid)\n            TryGetRightHandDevice();\n\
+    \n        HandleControlerInput();\n        //HandlePalmGesture();\n        HandleKeyboardInput();\n\
+    \    }\n\n    private void HandleKeyboardInput()\n    {\n        if (Input.GetKeyDown(KeyCode.Space))\
+    \ \n            RequestToggle();\n    }\n\n    private void TryGetRightHandDevice()\n\
+    \    {\n        var devices = new System.Collections.Generic.List<InputDevice>();\n\
+    \        InputDevices.GetDevicesAtXRNode(XRNode.RightHand, devices);\n       \
+    \ if(devices.Count > 0 )\n            _rightHandDevice = devices[0];\n    }\n\n\
+    \    private void HandleControlerInput()\n    {\n        if (!_rightHandDevice.isValid)\
+    \ return;\n\n        _rightHandDevice.TryGetFeatureValue(CommonUsages.secondaryButton,\
+    \ out bool currentState);\n\n        bool risingEdge = currentState && !_prevBBtnState;\n\
+    \n        if (risingEdge)\n            RequestToggle();\n\n        _prevBBtnState\
+    \ = currentState;\n    }\n\n\n    //private void HandlePalmGesture()\n    //{\n\
+    \    //    if (leftHandTranform == null) return;\n    //    if (Time.time - _lastToggleTime\
+    \ < gestureCoolDown) return;\n\n    //    float palmUpDot = Vector3.Dot(leftHandTranform.transform.up,\
+    \ Vector3.up);\n\n    //    bool isPalmUp = palmUpDot > palmUpThreshold;\n\n \
+    \   //     if (isPalmUp && !_gestureTriggeredThisPose)\n    //    {\n    //  \
+    \      _gestureHeldTime += Time.deltaTime;\n    //        if (_gestureHeldTime\
+    \ >= gestureHoldDuration)\n    //        {\n    //            RequestToggle();\n\
+    \    //            _gestureTriggeredThisPose = true;\n    //            _gestureHeldTime\
+    \ = 0f;\n    //        }\n    //    }\n    //    else if (!isPalmUp)\n    // \
+    \   {\n    //        _gestureHeldTime = 0f;\n    //        _gestureTriggeredThisPose\
+    \ = false;\n    //    }\n    //}\n\n\n    private void RequestToggle()\n    {\n\
+    \        _lastToggleTime = Time.time;\n        //Debug.Log(\"[ShopInputInputHandler]\
+    \ Request toggle is called\");\n        onShopToggleRequested?.Invoke();\n   \
+    \ }\n\n}\n"
+- name: Shop System\ShopSpawner.cs
+  content: "using System.Collections;\nusing System.Collections.Generic;\nusing UnityEngine;\n\
+    using UnityEngine.XR.Interaction.Toolkit;\n\npublic class ShopSpawner : MonoBehaviour\n\
+    {\n    [SerializeField] private Transform rightHandAttachPoint;\n    [SerializeField]\
+    \ private XRDirectInteractor rightHandInteracter;\n                  \n    public\
+    \ void SpawnInFrontOfCam(GameObject prefab, float value)\n    {\n        if(prefab\
+    \ == null)\n        {\n            Debug.LogWarning(\"Component prefab is not\
+    \ assigned in the scriptable Obj assest\");\n            return;\n        }\n\n\
+    \        GameObject spawned = InstantiateInFront(prefab);\n        ApplyValue(spawned,\
+    \ value);\n    }\n\n\n    private GameObject InstantiateInFront(GameObject prefab)\n\
+    \    {\n        Camera cam = Camera.main;\n        if (cam == null) return Instantiate(prefab);\n\
+    \        Vector3 spawnPos = cam.transform.position + cam.transform.forward * 0.3f;\n\
+    \        Quaternion spawnRot = Quaternion.identity;\n        return Instantiate(prefab,\
+    \ spawnPos, spawnRot);\n    }\n\n    private void ApplyValue(GameObject prefab,\
+    \ float value)\n    {\n        if (prefab == null) return;\n        CircuitComponent\
+    \ comp = prefab.GetComponent<CircuitComponent>();\n        if (comp != null) comp.SetValue(value);\n\
+    \    }\n\n}\n"
+- name: Shop System\ShopUI.cs
+  content: |
+    using System.Collections;
+    using System.Collections.Generic;
+    using TMPro;
+    using UnityEngine;
+    using UnityEngine.UI;
+
+    public class ShopUI : MonoBehaviour
+    {
+
+        [Header("References")]
+        [SerializeField] private Transform playerHead;
+
+        [SerializeField] private GameObject shopPanel;
+        [SerializeField] private GameObject valuePanel;
+        [SerializeField] private GameObject componentPanel;
+
+        [SerializeField] private Transform categoryBtnContainer;
+        [SerializeField] private Transform componentBtnContainer;
+        [SerializeField] private Transform valueBtnContainer;
+
+        [SerializeField] private Button categoryBtnPrefab;
+        [SerializeField] private Button componentBtnPreab;
+        [SerializeField] private Button valueBtnPrefab;
+        [SerializeField] private Button confirmBtn;
+
+        [SerializeField] private TextMeshProUGUI selectedComponentLabel;
+
+        [Header("Component Scriptable Objs: ")]
+        [SerializeField] private List<ComponentEntrySO> allComponents = new List<ComponentEntrySO>();
+
+        [SerializeField] private ShopSpawner shopSpawner;
+        [SerializeField] private ShopInputHandler shopInputHandler;
+
+
+        private bool _isOpen = false;
+        private ComponentEntrySO _selectedComponent = null;
+        private int _selectedIndex = -1;
+
+
+        private void Start()
+        {
+            shopPanel.SetActive(false);
+            valuePanel.SetActive(false);
+            componentPanel.SetActive(false);
+            confirmBtn.gameObject.SetActive(false);
+
+            shopInputHandler.onShopToggleRequested.AddListener(ToggleShop);
+            confirmBtn.onClick.AddListener(OnConfirmPressed);
+
+            BuildCategoryBtns();
+        }
+
+        private void OnDestroy()
+        {
+            shopInputHandler.onShopToggleRequested.RemoveListener(ToggleShop);
+        }
+
+        private void ToggleShop()
+        {
+            //Debug.Log("Shop is Toggle");
+            _isOpen = !_isOpen;
+            shopPanel.SetActive(_isOpen);
+
+            if (_isOpen)
+            {
+                PositionPanelInfrontOfThePlayer();
+                ResetSelectionState();
+            }
+        }
+
+        private void PositionPanelInfrontOfThePlayer()
+        {
+            if (playerHead == null) return;
+
+            Vector3 flatForward = playerHead.forward;
+            flatForward.y = 0f;
+            flatForward.Normalize();
+
+            shopPanel.transform.position = playerHead.position + flatForward * 1.0f;
+            shopPanel.transform.rotation = Quaternion.LookRotation(flatForward);
+        }
+
+
+        private void ShowComponentsForCategory(ComponentCategory category)
+        {
+            ClearContainer(componentBtnContainer);
+            ResetSelectionState();
+
+            componentPanel.SetActive(true);
+
+            foreach (ComponentEntrySO comp in allComponents)
+            {
+                if (comp.category != category) continue;
+
+                Button btn = Instantiate(componentBtnPreab, componentBtnContainer);
+
+                Image icon = btn.transform.Find("Icon").gameObject.GetComponent<Image>();
+
+                if(icon != null && comp.icon != null)
+                {
+                    icon.sprite = comp.icon;
+                }
+
+                btn.GetComponentInChildren<TextMeshProUGUI>().text = comp.componentName;
+                btn.onClick.AddListener(() => OnComponentSelected(comp));
+            }
+
+        }
+
+
+        private void BuildCategoryBtns()
+        {
+            HashSet<ComponentCategory> seenCatagories = new HashSet<ComponentCategory>();
+
+            foreach(ComponentEntrySO component in allComponents)
+            {
+                if (seenCatagories.Contains(component.category)) continue;
+
+                seenCatagories.Add(component.category);
+
+                Button btn = Instantiate(categoryBtnPrefab, categoryBtnContainer);
+                btn.GetComponentInChildren<TextMeshProUGUI>().text = component.category.ToString();
+                btn.onClick.AddListener(() => ShowComponentsForCategory(component.category));
+            }
+        }
+
+        private void BuildValueBtns(ComponentEntrySO comp)
+        {
+            ClearContainer(valueBtnContainer);
+
+            for(int i = 0; i < comp.valueLabels.Count; i++)
+            {
+                int valueIndex = i;
+                Button btn = Instantiate(valueBtnPrefab, valueBtnContainer);
+                btn.GetComponentInChildren<TextMeshProUGUI>().text = comp.valueLabels[i];
+                btn.onClick.AddListener(() => OnvalueSelected(valueIndex));
+            }
+        }
+
+        private void OnvalueSelected(int index)
+        {
+            _selectedIndex = index;
+            confirmBtn.gameObject.SetActive(true);
+        }
+
+        private void OnComponentSelected(ComponentEntrySO comp)
+        {
+            _selectedComponent = comp;
+            _selectedIndex = -1;
+
+            selectedComponentLabel.text = _selectedComponent.componentName;
+
+            if (comp.HasValues)
+            {
+                BuildValueBtns(comp);
+                valuePanel.SetActive(true);
+                confirmBtn.gameObject.SetActive(false);
+            }
+            else
+            {
+                ClearContainer(valueBtnContainer);
+                valuePanel.SetActive(true);
+                confirmBtn.gameObject.SetActive(true);
+            }
+        }
+
+
+        private void OnConfirmPressed()
+        {
+            if(_selectedComponent == null) return;
+
+            float value = 0f;
+
+            if (_selectedComponent.HasValues && _selectedIndex >= 0)
+                value = _selectedComponent.values[_selectedIndex];
+
+            AudioManager.instance?.PlayComponentSpawnSound();
+            shopSpawner.SpawnInFrontOfCam(_selectedComponent.prefab, value);
+            ToggleShop();
+        }
+
+
+        private void ClearContainer(Transform container)
+        {
+            foreach (Transform c in container)
+                Destroy(c.gameObject);
+        }
+
+
+        private void ResetSelectionState()
+        {
+            _selectedComponent = null;
+            _selectedIndex = -1;
+            valuePanel.SetActive(false);
+            componentPanel.SetActive(false);
+            confirmBtn.gameObject.SetActive(false);
+            ClearContainer(componentBtnContainer);
+        }
+    }
+- name: Shop System\TriggerRemoveComp.cs
+  content: |
+    using System.Collections;
+    using System.Collections.Generic;
+    using TMPro;
+    using UnityEngine;
+    using UnityEngine.XR.Interaction.Toolkit;
+
+    public class TriggerRemoveComp : MonoBehaviour
+    {
+        [Header("Delete Label")]
+        public GameObject deleteLabelCanvas;
+        public float labelHeightOffset = 0.2f;
+        private Camera cam;
+
+        private void Start()
+        {
+            deleteLabelCanvas.SetActive(false);
+            cam = Camera.main;
+        }
+
+
+        private void OnTriggerEnter(Collider other)
+        {
+
+            if (IsHeldComp(other))
+            {
+                CircuitComponent comp = GetHeldCircuitComponent(other);
+                if (comp == null) return;
+
+                Transform compTf = comp is JumperWireComponent ? other.transform : comp.transform;
+                PositionTheLabel(compTf);
+                if (deleteLabelCanvas != null) deleteLabelCanvas.SetActive(true);
+            }
+        }
+
+        private void OnTriggerStay(Collider other)
+        {
+            CircuitComponent comp = GetHeldCircuitComponent(other);
+            if (comp == null) return;
+
+
+            Transform compTf = comp is JumperWireComponent ? other.transform : comp.transform;
+            PositionTheLabel(compTf);
+
+            XRGrabInteractable interactable = other.GetComponentInParent<XRGrabInteractable>();
+
+            if (interactable != null && !interactable.isSelected)
+            {
+                RemoveComponent(comp.gameObject);
+                deleteLabelCanvas.SetActive(false);
+            }
+
+        }
+
+        private void OnTriggerExit(Collider other)
+        {
+            deleteLabelCanvas.SetActive(false);
+        }
+
+        private bool IsHeldComp(Collider other)
+        {
+
+            if(other.GetComponentInParent<CircuitComponent>() != null)
+            {
+                XRGrabInteractable interactable = other.GetComponentInParent<XRGrabInteractable>();
+                return interactable != null && interactable.isSelected;
+            }
+
+            if (other.GetComponentInParent<PlugSnappable>() != null)
+            {
+                XRGrabInteractable interactable = other.GetComponentInParent<XRGrabInteractable>();
+                return interactable != null && interactable.isSelected;
+            }
+            return false;
+        }
+
+        private CircuitComponent GetHeldCircuitComponent(Collider other)
+        {
+            CircuitComponent comp = other.GetComponentInParent<CircuitComponent>();
+            if (comp != null) return comp;
+
+            PlugSnappable plug = other.GetComponentInParent<PlugSnappable>();
+            if (plug != null) return plug.parentWire;
+
+            return null;
+        }
+
+
+        private void PositionTheLabel(Transform componentTf)
+        {
+            if (cam == null) cam = Camera.main;
+            if (cam == null || deleteLabelCanvas == null) return;
+            deleteLabelCanvas.transform.position = componentTf.position + labelHeightOffset * Vector3.up;
+            deleteLabelCanvas.transform.LookAt(cam.transform);
+            deleteLabelCanvas.transform.Rotate(0f, 180f, 0f);
+        }
+
+        private void RemoveComponent(GameObject comp)
+        {
+            CircuitComponent circuitComp = comp.GetComponent<CircuitComponent>();
+            if (circuitComp == null) circuitComp = comp.GetComponentInChildren<CircuitComponent>();
+
+            BreadboardManager bbm = FindAnyObjectByType<BreadboardManager>();
+            CircuitSolver solver = FindAnyObjectByType<CircuitSolver>();
+
+            if (circuitComp != null)
+            {
+                // Release any occupied breadboard holes
+                if (bbm != null && circuitComp.legs != null)
+                {
+                    foreach (ComponentLeg leg in circuitComp.legs)
+                    {
+                        if (leg != null && !string.IsNullOrEmpty(leg.occupiedHoleKey))
+                        {
+                            bbm.ReleaseHole(leg.occupiedHoleKey);
+                            leg.occupiedHoleKey = "";
+                        }
+                    }
+                }
+                if (solver != null) solver.UnRegisterComponent(circuitComp);
+            }
+
+            // Jumper wires: handle plugs
+            PlugSnappable[] plugs = comp.GetComponentsInChildren<PlugSnappable>();
+            foreach (PlugSnappable plug in plugs)
+            {
+                if (plug == null) continue;
+                if (plug.leg != null && bbm != null && !string.IsNullOrEmpty(plug.leg.occupiedHoleKey))
+                {
+                    bbm.ReleaseHole(plug.leg.occupiedHoleKey);
+                    plug.leg.occupiedHoleKey = "";
+                }
+                if (plug.parentWire != null && solver != null)
+                {
+                    solver.UnRegisterComponent(plug.parentWire);
+                }
+            }
+
+            Destroy(comp);
+            AudioManager.instance?.PlayComponentDestroySound();
+        }
+    }
+- name: Snapping\PlugSnappable.cs
+  content: "using System.Collections;\nusing System.Collections.Generic;\nusing UnityEngine;\n\
+    using UnityEngine.XR.Interaction.Toolkit;\n\npublic class PlugSnappable : MonoBehaviour\n\
+    {\n    public BreadboardManager breadboardManager;\n    public SnapTargetManager\
+    \ snapTargetManager;\n    public SnapVisualizer snapVisualizer;\n    public ComponentLeg\
+    \ leg;\n    public JumperWireComponent parentWire;\n    public SnapTarget occupiedTarget\
+    \ = null;\n\n    public bool isSnapped = false;\n    private XRGrabInteractable\
+    \ xrGrab;\n\n    private float holdReleaseTime = 1.5f;\n    private Coroutine\
+    \ holdCoroutine;\n    private bool justHoldReleased = false;\n\n    private void\
+    \ Awake()\n    {\n        xrGrab = GetComponent<XRGrabInteractable>();\n     \
+    \   xrGrab.selectEntered.AddListener(OnGrabbed);\n        xrGrab.selectExited.AddListener(OnReleased);\n\
+    \    }\n\n    private void OnGrabbed(SelectEnterEventArgs args)\n    {\n     \
+    \   if (isSnapped)\n        {\n            xrGrab.trackPosition = false;\n   \
+    \         xrGrab.trackRotation = false;\n\n            holdCoroutine = StartCoroutine(HoldToRelease());\n\
+    \        }\n    }\n\n    private IEnumerator HoldToRelease()\n    {\n        float\
+    \ timer = 0f;\n\n        while (timer < holdReleaseTime)\n        {\n        \
+    \    if (!xrGrab.isSelected) yield break;\n\n            timer += Time.deltaTime;\n\
+    \            yield return null;\n        }\n\n        UnsnapPlug();\n    }\n\n\
+    \    private void UnsnapPlug()\n    {\n        justHoldReleased = true;\n\n  \
+    \      xrGrab.trackPosition = true;\n        xrGrab.trackRotation = true;\n\n\
+    \        if(leg.snapTarget != null && leg.snapTarget.isOccupied) leg.snapTarget.isOccupied\
+    \ = false;\n        isSnapped = false;\n        breadboardManager.ReleaseHole(leg.occupiedHoleKey);\n\
+    \        leg.occupiedHoleKey = \"\";\n        leg.ClearSnap();\n        \n\n \
+    \       if (occupiedTarget != null)\n        {\n            occupiedTarget.isOccupied\
+    \ = false;\n            occupiedTarget = null;\n        }\n        parentWire.OnPlugUnsnapped();\n\
+    \        StartCoroutine(ReparentAfterRelease());\n    }\n\n    private IEnumerator\
+    \ ReparentAfterRelease()\n    {\n        yield return new WaitUntil(() => !xrGrab.isSelected);\n\
+    \        yield return null;\n\n        transform.SetParent(parentWire.transform);\n\
+    \    }\n\n    private void OnReleased(SelectExitEventArgs args)\n    {\n     \
+    \   if(holdCoroutine != null) StopCoroutine(holdCoroutine);\n\n        xrGrab.trackPosition\
+    \ = true;\n        xrGrab.trackRotation = true;\n\n        snapVisualizer.Hide();\n\
+    \        StartCoroutine(TrySnapNextFrame());\n    }\n\n    private IEnumerator\
+    \ TrySnapNextFrame()\n    {\n        yield return null;\n\n        if (justHoldReleased)\n\
+    \        {\n            justHoldReleased = false;\n            yield break ;\n\
+    \        }\n\n        if(breadboardManager.TryGetSnapPoint(leg.transform.position,\
+    \ out Vector3 snapPoint, out GridRegion gridRegion, out string holeKey))\n   \
+    \     {\n            leg.transform.position = snapPoint;\n            leg.transform.localRotation\
+    \ = Quaternion.identity;\n            leg.snappedRegion = gridRegion;\n      \
+    \      leg.snapTarget = null;\n            leg.isSnapped = true;\n           \
+    \ isSnapped = true;\n            leg.occupiedHoleKey = holeKey;\n            breadboardManager.OccupyHole(holeKey);\n\
+    \            transform.SetParent(breadboardManager.transform);\n            parentWire.OnPlugSnapped();\n\
+    \        }\n        else if(snapTargetManager.TryGetSnapPoint(leg.transform.position,\
+    \ out Vector3 snapPoint2, out SnapTarget snapTarget))\n        {\n           \
+    \ leg.transform.position = snapPoint2;\n            leg.snappedRegion = null;\n\
+    \            leg.snapTarget = snapTarget;\n            leg.snapTarget.isOccupied\
+    \ = true;\n            leg.isSnapped = true;\n            isSnapped = true;\n\
+    \            transform.SetParent(snapTarget.transform);\n            parentWire.OnPlugSnapped();\n\
+    \        }\n    }\n\n    private void Update()\n    {\n\n        if (isSnapped)\
+    \ return;\n        if (!xrGrab.isSelected) return;\n\n        if (breadboardManager\
+    \ == null) breadboardManager = FindAnyObjectByType<BreadboardManager>();\n   \
+    \     if (snapTargetManager == null) snapTargetManager = FindAnyObjectByType<SnapTargetManager>();\n\
+    \        if (snapVisualizer == null) snapVisualizer = FindAnyObjectByType<SnapVisualizer>();\n\
+    \n\n\n        if (breadboardManager.TryGetSnapPoint(leg.transform.position, out\
+    \ Vector3 snapPoint, out _, out _))\n        {\n            snapVisualizer.Show(snapPoint);\n\
+    \        }\n        else if(snapTargetManager.TryGetSnapPoint(leg.transform.position,\
+    \ out Vector3 snapPoint2, out _))\n        {\n            snapVisualizer.Show(snapPoint2);\n\
+    \        }\n        else\n        {\n            snapVisualizer.Hide();\n    \
+    \    }\n    }\n}\n"
+- name: Snapping\SnappableComponent.cs
+  content: "\uFEFFusing System.Collections;\nusing System.Collections.Generic;\nusing\
+    \ UnityEngine;\nusing UnityEngine.XR.Interaction.Toolkit;\n\npublic class SnappableComponent\
+    \ : MonoBehaviour\n{\n    [Header(\"References\")]\n    public BreadboardManager\
+    \ breadboardManager;\n    public SnapVisualizer[] snapVisualizers;\n\n    [Header(\"\
+    Legs\")]\n    public ComponentLeg[] legs;\n\n    public bool isPlaced = false;\n\
+    \    public float componentHeightOffset = 0.03f;\n    private XRGrabInteractable\
+    \ xrGrab;\n\n\n    private CircuitSolver solver;\n    private CircuitComponent\
+    \ component;\n\n    private float holdReleaseTime = 1.5f;\n    private Coroutine\
+    \ holdCoroutine;\n    private bool justHoldReleased = false;\n\n    private Vector3[]\
+    \ legsOriginalLocalPositions;\n\n\n    private void Awake()\n    {\n        if\
+    \ (breadboardManager == null) breadboardManager = FindAnyObjectByType<BreadboardManager>();\n\
+    \n        snapVisualizers = FindObjectsByType<SnapVisualizer>(FindObjectsSortMode.None);\n\
+    \n        solver = FindAnyObjectByType<CircuitSolver>();\n        component =\
+    \ GetComponent<CircuitComponent>();    \n\n        xrGrab = GetComponent<XRGrabInteractable>();\n\
+    \n        xrGrab.selectEntered.AddListener(OnGrabbed);\n        xrGrab.selectExited.AddListener(OnReleased);\n\
+    \        legsOriginalLocalPositions = new Vector3[legs.Length];\n\n        for(int\
+    \ i = 0; i < legs.Length; i++)\n        {\n            legsOriginalLocalPositions[i]\
+    \ = legs[i].transform.localPosition;\n        }\n    }\n\n    private void OnGrabbed(SelectEnterEventArgs\
+    \ args)\n    {\n        if (!isPlaced)\n        {\n            justHoldReleased\
+    \ = false;\n        }\n\n        if (isPlaced)\n        {\n            xrGrab.trackPosition\
+    \ = false;\n            xrGrab.trackRotation = false;\n\n            holdCoroutine\
+    \ = StartCoroutine(holdToRelease());\n        }\n    }\n\n    private IEnumerator\
+    \ holdToRelease()\n    {\n        float timer = 0;\n\n        while(timer < holdReleaseTime)\n\
+    \        {\n            if (!xrGrab.isSelected) yield break;\n\n            timer\
+    \ += Time.deltaTime;\n            yield return null;\n        }\n\n        UnsnapComponent();\n\
+    \        \n    }\n\n\n    public void UnsnapComponent()\n    {\n        justHoldReleased\
+    \ = true;\n        isPlaced = false;\n\n        xrGrab.trackPosition = true;\n\
+    \        xrGrab.trackRotation = true;\n\n\n        for(int i = 0; i < legs.Length;\
+    \ i++)\n        {\n            if (legs[i].occupiedHoleKey != \"\")\n        \
+    \    {\n                breadboardManager.ReleaseHole(legs[i].occupiedHoleKey);\n\
+    \                legs[i].occupiedHoleKey = \"\";\n            }\n\n          \
+    \  legs[i].transform.localPosition = legsOriginalLocalPositions[i];\n        \
+    \    legs[i].ClearSnap();\n        }\n\n        if (component != null)\n     \
+    \   {\n            if (solver != null) solver.UnRegisterComponent(component);\n\
+    \            HapticController.instance?.TriggerHaptics(0.3f, 0.3f, xrGrab);\n\
+    \            AudioManager.instance?.PlayDetachSound();\n        }\n    }\n\n\n\
+    \n    private void OnReleased(SelectExitEventArgs args)\n    {\n        if(holdCoroutine\
+    \ != null) StopCoroutine(holdCoroutine);\n\n        if (isPlaced)\n        {\n\
+    \            xrGrab.trackRotation = true;\n            xrGrab.trackPosition =\
+    \ true;\n        }\n\n        for(int i = 0; i < legs.Length; i++)\n        {\n\
+    \            snapVisualizers[i].Hide();\n        }\n\n        StartCoroutine(TrySnapNextFrame());\n\
+    \    }\n\n\n    private IEnumerator TrySnapNextFrame()\n    {\n        yield return\
+    \ null;\n\n        if (justHoldReleased)\n        {\n            justHoldReleased\
+    \ = false;\n            yield break;\n        }\n\n        if(component != null\
+    \ && !component.CanSnap)\n            yield break;\n\n        if (TrySnapAllLegs())\n\
+    \        {\n            isPlaced = true;\n            if (component != null)\n\
+    \            {\n\n                if(component is BatteryComponent battery)\n\
+    \                {\n                    battery.OnPlaced(); \n               \
+    \ }\n                else\n                {\n                    if (solver !=\
+    \ null) solver.RegisterComponent(component);\n                    AudioManager.instance?.PlayAttachSound();\n\
+    \                }\n            }\n\n        }\n    }\n\n\n\n    public bool TrySnapAllLegs()\n\
+    \    {\n\n        Vector3[] pendingSnapPoints = new Vector3[legs.Length];\n  \
+    \      GridRegion[] pendingRegions = new GridRegion[legs.Length];\n        string[]\
+    \ pendingHoleKeys = new string[legs.Length];\n\n        HashSet<string> assignedHoles\
+    \ = new HashSet<string>();\n\n\n        //checking and storing the leg data, if\
+    \ even one of them can't snap return false\n        for (int i = 0;  i < legs.Length;\
+    \ i++)\n        {\n            if (!breadboardManager.TryGetSnapPoint(legs[i].transform.position,\
+    \ out pendingSnapPoints[i], out pendingRegions[i], out pendingHoleKeys[i]))\n\
+    \            {\n                return false;\n            }\n\n            if(assignedHoles.Contains(pendingHoleKeys[i]))\
+    \ return false;\n\n            assignedHoles.Add(pendingHoleKeys[i]);\n      \
+    \  }\n\n        Vector3 midPoint = (pendingSnapPoints[0] + pendingSnapPoints[1])\
+    \ / 2f;\n        midPoint += Vector3.up * componentHeightOffset;\n        transform.position\
+    \ = midPoint;\n        transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y,\
+    \ 0f);\n\n        \n\n\n        for (int i = 0;i < legs.Length; i++)\n       \
+    \ {\n            legs[i].transform.position = pendingSnapPoints[i];\n        \
+    \    legs[i].isSnapped = true;\n            legs[i].snappedRegion = pendingRegions[i];\n\
+    \            legs[i].occupiedHoleKey = pendingHoleKeys[i];\n            breadboardManager.OccupyHole(pendingHoleKeys[i]);\n\
+    \        }\n\n        return true;\n    }\n\n\n    private void Update()\n   \
+    \ {\n        if (isPlaced) return;\n        if (!xrGrab.isSelected) return;\n\n\
+    \        if (snapVisualizers == null || snapVisualizers.Length != legs.Length)\n\
+    \            return;\n\n        HashSet<string> targetedHoles = new HashSet<string>();\n\
+    \n        Vector3[] snapPoints = new Vector3[legs.Length];\n        bool[] isLegValid\
+    \ = new bool[legs.Length];\n        bool allLegsValid = true;\n\n        for(int\
+    \ i = 0; i <legs.Length; i++)\n        {\n            if (breadboardManager.TryGetSnapPoint(legs[i].transform.position,\
+    \ out Vector3 snapPoint, out _, out string holekey) && component.CanSnap)\n  \
+    \          {\n                if (targetedHoles.Contains(holekey))\n         \
+    \       {\n                    isLegValid[i] = false;\n                    allLegsValid\
+    \ = false;\n                }\n                else\n                {\n     \
+    \               isLegValid[i] = true;\n                    targetedHoles.Add(holekey);\n\
+    \                    snapPoints[i] = snapPoint;\n                }\n         \
+    \   }\n            else\n            {\n                isLegValid[i] = false;\n\
+    \                allLegsValid = false;\n            }\n        }\n\n        if\
+    \ (allLegsValid)\n            for(int i = 0;i <legs.Length;i++) snapVisualizers[i].Show(snapPoints[i]);\n\
+    \        else\n            for (int i = 0; i < legs.Length; i++) snapVisualizers[i].Hide();\n\
+    \n    }\n\n}\n"
+- name: Snapping\SnapTarget.cs
+  content: |
+    using UnityEngine;
+
+    public class SnapTarget : MonoBehaviour
+    {
+        public string nodeKey;
+        public float snapRange = 0.1f;
+        public bool isOccupied = false;
+    }
+- name: Snapping\SnapTargetManager.cs
+  content: |
+    using System.Collections;
+    using System.Collections.Generic;
+    using UnityEngine;
+
+    public class SnapTargetManager : MonoBehaviour
+    {
+        public List<SnapTarget> SnapTargets;
+
+        public bool TryGetSnapPoint(Vector3 legWorldPos, out Vector3 snapPoint, out SnapTarget snapTarget)
+        {
+            foreach(SnapTarget st in SnapTargets)
+            {
+                if (st.isOccupied) continue;
+
+                float distance = Vector3.Distance(legWorldPos, st.transform.position);
+                if(distance <= st.snapRange)
+                {
+                    snapPoint = st.transform.position;
+                    snapTarget = st;
+                    return true;
+                }
+            }
+
+            snapPoint = Vector3.zero;
+            snapTarget = null;
+            return false;
+        }
+
+    }
+- name: Snapping\SnapVisualizer.cs
+  content: |
+    using System.Collections;
+    using System.Collections.Generic;
+    using UnityEngine;
+
+    public class SnapVisualizer : MonoBehaviour
+    {
+        private MeshRenderer mr;
+
+        private void Awake()
+        {
+            mr = GetComponent<MeshRenderer>();
+            Hide();
+        }
+
+        public void Hide()
+        {
+            mr.enabled = false;
+        }
+
+        public void Show(Vector3 snapPointPos)
+        {
+            mr.enabled = true;
+            transform.position = snapPointPos;
+        }
+    }

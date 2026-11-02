@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using Simulation.Core;
 
 public class LEDComponent : CircuitComponent
 {
@@ -27,15 +28,12 @@ public class LEDComponent : CircuitComponent
     public Color whiteColor;
     public Color ultraVioletColor;
 
-
     public Mesh ledTopPartBrokenMesh;
     public Mesh ledBottomBrokenPartMesh;
     public Material blownMaterial;
 
 
     private LEDAudioController ledAudioController;
-
-
 
 
     public enum LEDState {Off, Glowing, Blown};
@@ -49,8 +47,6 @@ public class LEDComponent : CircuitComponent
         currentState = LEDState.Off;
         ledAudioController = GetComponent<LEDAudioController>();
 
-        // ledResistance was never initialised, causing a divide-by-zero (NaN current)
-        // in Simulate(). Derive a sane dynamic resistance from Vf / Imax.
         if (maxSafeCurrent > 0f && forwardVoltage > 0f)
             ledResistance = forwardVoltage / maxSafeCurrent;
         else
@@ -61,54 +57,94 @@ public class LEDComponent : CircuitComponent
 
     public override void UpdateState(float deltaTime, Dictionary<string, Node> nodeMap)
     {
-        //no need to update
+        if (currentState == LEDState.Blown) return;
+        if (!IsFullyConnected()) return;
+
+        float voltageDrop = GetVoltageDrop(0, 1);
+
+        // Non-linear model:
+        // If V < Vf, LED is effectively an open circuit (very high resistance)
+        // If V >= Vf, LED conducts with its dynamic resistance
+        if (voltageDrop < forwardVoltage)
+        {
+            ledResistance = 1e6f; // 1 Megaohm (effectively open)
+        }
+        else
+        {
+            // Use the nominal resistance: R = Vf / Imax
+            ledResistance = forwardVoltage / maxSafeCurrent;
+        }
     }
 
     public override void Simulate(CircuitSolver solver)
     {
         if (currentState == LEDState.Blown) return;
 
-        //if two legs are not connected then LED will not glow
         if (!IsFullyConnected())
         {
             SetState(LEDState.Off);
             return;
         }
 
-        //here we are passing leg[0] and leg[1] because this method automatically takes legs from circuitComponent
         float voltageDrop = GetVoltageDrop(0, 1);
 
         if (voltageDrop < forwardVoltage)
         {
-            if(voltageDrop < 0)
-                Debug.Log("Circuit polarity is wrong!, Try change polarity");
-
-            else
-                Debug.Log($"voltage: {voltageDrop} is not enough");
-
             SetState(LEDState.Off);
             return;
         }
 
-
-        if (ledResistance <= 0f) ledResistance = 100f;
-        float current = GetVoltageDrop(0, 1) / ledResistance;
+        // Use current based on the resistance we set in UpdateState
+        float current = voltageDrop / ledResistance;
 
         if (current > maxSafeCurrent)
         {
-            Debug.Log($"[LED {GetInstanceID()}] Blown");
+            Debug.Log($"[LED {GetInstanceID()}] Blown due to overcurrent: {current}A");
             SetState(LEDState.Blown);
         }
         else
         {
-            Debug.Log($"[LED {GetInstanceID()}] Glowing");
             SetState(LEDState.Glowing);
+        }
+    }
+
+    public override void Stamp(double[,] G, double[] I, int groundNodeIndex)
+    {
+        if (currentState == LEDState.Blown) return;
+        if (legs.Length < 2) return;
+
+        Node nodeA = legs[0].node;
+        Node nodeB = legs[1].node;
+        if (nodeA == null || nodeB == null) return;
+
+        int idxA = nodeA.id;
+        int idxB = nodeB.id;
+
+        double g = 1.0 / ledResistance;
+
+        int matrixA = (idxA == groundNodeIndex) ? -1 : (idxA < groundNodeIndex ? idxA : idxA - 1);
+        int matrixB = (idxB == groundNodeIndex) ? -1 : (idxB < groundNodeIndex ? idxB : idxB - 1);
+
+        if (matrixA != -1 && matrixB != -1)
+        {
+            G[matrixA, matrixA] += g;
+            G[matrixB, matrixB] += g;
+            G[matrixA, matrixB] -= g;
+            G[matrixB, matrixA] -= g;
+        }
+        else if (matrixA == -1 && matrixB != -1)
+        {
+            G[matrixB, matrixB] += g;
+        }
+        else if (matrixA != -1 && matrixB == -1)
+        {
+            G[matrixA, matrixA] += g;
         }
     }
 
     public override void Stamp(float[,] G, float[] I, List<Node> unknownNodes, float deltaTime)
     {
-        //
+        // Legacy stamp - no longer used by CircuitEngine
     }
 
     public override void ResetState()
@@ -126,8 +162,6 @@ public class LEDComponent : CircuitComponent
         if (ledMat != null)
             ledMat = new Material(ledMat);
 
-
-
         forwardVoltage = value;
         if (forwardVoltage <= 2.2f && forwardVoltage >= 1.8f)
             maxSafeCurrent = 0.030f;
@@ -136,7 +170,6 @@ public class LEDComponent : CircuitComponent
         else
             maxSafeCurrent = 0.050f;
 
-            
         ledResistance = forwardVoltage / maxSafeCurrent;
         AssignColorBasedOnVoltage(forwardVoltage);
     }
@@ -146,29 +179,29 @@ public class LEDComponent : CircuitComponent
         switch(fwdVoltage)
         {
             case 1.2f:
-                AssignColor(infraredColor);
-                break;
+            AssignColor(infraredColor);
+            break;
             case 2f:
-                AssignColor(redColor);
-                break;
+            AssignColor(redColor);
+            break;
             case 2.0001f:
-                AssignColor(orangeColor);
-                break;
+            AssignColor(orangeColor);
+            break;
             case 2.1f:
-                AssignColor(yellowColor);
-                break;
+            AssignColor(yellowColor);
+            break;
             case 3f:
-                AssignColor(greenColor);
-                break;
+            AssignColor(greenColor);
+            break;
             case 3.2f:
-                AssignColor(blueColor);
-                break;
+            AssignColor(blueColor);
+            break;
             case 3.2001f:
-                AssignColor(whiteColor);
-                break;
+            AssignColor(whiteColor);
+            break;
             case 3.5f:
-                AssignColor(ultraVioletColor);
-                break;
+            AssignColor(ultraVioletColor);
+            break;
         }
     }
 
@@ -196,17 +229,16 @@ public class LEDComponent : CircuitComponent
         switch(newState)
         {
             case LEDState.Glowing:
-                ApplyGlow();
-                break;
+            ApplyGlow();
+            break;
             case LEDState.Off:
-                ApplyOff();
-                break;
+            ApplyOff();
+            break;
             case LEDState.Blown:
-                ApplyBlown();
-                break;
+            ApplyBlown();
+            break;
         }
     }
-
 
     private void ApplyOff()
     {
@@ -268,9 +300,6 @@ public class LEDComponent : CircuitComponent
         ledAudioController?.StopLEDHumSound();
         ledAudioController?.PlayLEDBlownSound();
 
-
         Invoke(nameof(ApplyOff), 0.1f);
     }
-
-
 }

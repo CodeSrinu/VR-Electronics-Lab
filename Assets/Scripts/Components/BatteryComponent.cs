@@ -70,6 +70,14 @@ public class BatteryComponent : CircuitComponent
         //battery can't simulate, it is just a power source
     }
 
+    public override void Stamp(double[,] G, double[] I, int groundNodeIndex)
+    {
+        // Battery is handled by setting the voltage of its legs
+        // directly in the CircuitSolver.SolveStep before calling the engine.
+        // In a full MNA, batteries would be voltage sources with their own currents.
+        // For this hybrid approach, we treat them as fixed-voltage nodes.
+    }
+
     public override void Stamp(float[,] G, float[] I, List<Node> unknownNodes, float deltaTime)
     {
         //no need to stamp battery into matrix, already voltages of battery set in editor
